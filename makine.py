@@ -254,7 +254,7 @@ class SembolIzleyici:
             s = self.seg[i]
             for p, q in ((s[0], s[1]), (s[1], s[0])):
                 uc.setdefault((round(p.x), round(p.y)), []).append((i, p, q))
-        sonuc, goruldu = [], set()
+        sonuc, taraflar = [], {}
         for anahtar, liste in uc.items():
             adaylar = [c for dx in (-1, 0, 1) for dy in (-1, 0, 1)
                        for c in uc.get((anahtar[0] + dx, anahtar[1] + dy), [])]
@@ -283,9 +283,14 @@ class SembolIzleyici:
                         if (_yatay(r) and abs(r[0].y - V.y) < 0.6 and _uzun(r) > abs(dyp) * 1.5 and r[2] < ince
                                 and min(r[0].x, r[1].x) - 0.5 <= V.x <= max(r[0].x, r[1].x) + 0.5):
                             anahtar2 = (k, round(V.x))
-                            if anahtar2 not in goruldu:
-                                goruldu.add(anahtar2)
-                                sonuc.append((k, "Alın (½V)" if (dikp or dikq) else "Alın (V)", abs(dyp)))
+                            taraf = 1 if dyp > 0 else -1
+                            tip = "Alın (½V)" if (dikp or dikq) else "Alın (V)"
+                            onceki = taraflar.get(anahtar2)
+                            if onceki is None:
+                                taraflar[anahtar2] = (taraf, len(sonuc))
+                                sonuc.append((k, tip, abs(dyp)))
+                            elif onceki[0] != taraf:  # çizginin iki yanında: çift taraflı (X / K)
+                                sonuc[onceki[1]] = (k, "Alın (X)" if tip == "Alın (V)" else "Alın (K)", abs(dyp))
                             break
         return sonuc
 

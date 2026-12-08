@@ -603,6 +603,8 @@ def tespit_et(pdf_yolu, tur, uc_noktalari=True, dosya_adlari=None, ilerleme=None
 
 # Tipik sembolleri aynı görünüşteki simetrik/tekrarlı birleşimlere de uygula
 TIPIK_KOPYA = True
+# Ok ucunu en yakın parça birleşim noktasına (iki parçanın kenarlarının buluştuğu yer) taşı
+UCU_BIRLESIME_TASI = True
 
 
 def _kesitte_birlestir(sv, kaynaklar):
@@ -653,6 +655,21 @@ def _adede_gore_sinirla(asillar, kopyalar, bom):
             return max(adetler)
         return max((b.get("adet_n", 1) for b in bom.values() if b.get("kaynakli")), default=4)
 
+    toplam_parca = sum(b.get("adet_n", 1) for b in bom.values() if b.get("kaynakli"))
+    toplam = [len(asillar)]
+
+    def _belirsiz1(k):
+        aday = (k.get("alanlar", {}).get("_parca_aday") or "")
+        return aday.count("Poz") >= 3
+
+    # Pozlar ölçüyle ayırt edilemedi (ör. aynı kalınlıkta 8 sac): birleşim başka parça
+    # çiftlerinde de tekrar edebilir; sınır parça sayısıdır (kapalı çerçevede birleşim = parça).
+    # Aynı sembolün bir okunda belirsizlik varsa sembolün hepsi belirsiz sayılır.
+    belirsiz_semboller = {k.get("_sembol") for k in asillar if _belirsiz1(k) and k.get("_sembol") is not None}
+
+    def belirsiz(k):
+        return _belirsiz1(k) or k.get("_sembol") in belirsiz_semboller
+
     sayac = {}
     for k in asillar:
         s = k.get("_sembol")
@@ -667,8 +684,10 @@ def _adede_gore_sinirla(asillar, kopyalar, bom):
         if any(math.hypot(u[0] - v[0], u[1] - v[1]) < 12 for u in uclar
                for c in kalan for v in [(c["x"], c["y"])] + [tuple(w) for w in c.get("ekuclar", [])]):
             continue  # başka sembolün kopyası zaten burada
-        if n + 1 + len(k.get("ekuclar", [])) <= adet(asil):
-            sayac[s] = n + 1 + len(k.get("ekuclar", []))
+        ek = 1 + len(k.get("ekuclar", []))
+        if n + ek <= adet(asil) or (belirsiz(asil) and toplam[0] + 1 <= toplam_parca):
+            sayac[s] = n + ek
+            toplam[0] += 1
             k.pop("_skor", None)
             kalan.append(k)
     return kalan
@@ -692,6 +711,9 @@ def _sayfa_tespit(page, i, tur, uc_noktalari, sb, bommod, etiketleri_yerlestir):
         elif tur == "celik":
             from makine import makine_tespit
             ad = makine_tespit(sv)
+            if UCU_BIRLESIME_TASI:
+                from birlesim import uclari_birlesime_tasi
+                uclari_birlesime_tasi(sv, ad, max(sv.rect.width, sv.rect.height))
         elif tur == "tank":
             ad = tank_tespit(sv)
         else:

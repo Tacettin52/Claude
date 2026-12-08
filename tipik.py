@@ -181,7 +181,7 @@ def tipik_kopyalar(sv, kaynaklar, olcek):
     for v in uc_noktalari:  # tekrar eden uçları ayıkla
         uc_noktalari[v] = list({(round(x, 1), round(y, 1)) for x, y in uc_noktalari[v]})
 
-    uc_iz = NoktaIzgara([p for v in uc_noktalari for p in uc_noktalari[v]], tol=max(1.0, olcek / 1500))
+    uc_iz = NoktaIzgara([p for v in uc_noktalari for p in uc_noktalari[v]], tol=max(1.5, olcek / 800))
     R1, R2, R3 = olcek / 100, olcek / 70, olcek / 50   # A1 paftada ~24 / 34 / 48 pt
     ESIK1, ESIK2, ESIK3 = 0.88, 0.80, 0.75  # 5 örnek haritada en iyi isabet/yanlış dengesi
     var_olan = [(k["x"], k["y"]) for k in kaynaklar] + [tuple(u) for k in kaynaklar for u in k.get("ekuclar", [])]
@@ -201,6 +201,7 @@ def tipik_kopyalar(sv, kaynaklar, olcek):
         return o[::adim] + [p for j, p in enumerate(o) if j % adim]  # seyrek-önce sıra
 
     kesitler = _kesit_gorunusleri(sv, gor, ghucre)
+    kayitlar = []
 
     for k in kaynaklar:
         if not k.get("kaynak", "").startswith("kaynak sembolü (ok ucu)"):
@@ -209,18 +210,20 @@ def tipik_kopyalar(sv, kaynaklar, olcek):
         v = gorunus(*T)
         if v is None or v in kesitler:
             continue  # kesitte simetrik görünen iki uç çoğu zaman aynı çevresel dikiştir
-        o1 = ornekle(T, R1)
-        if len(o1) < 25 or not _cok_yonlu(iz, segler, T, R1):
-            continue  # şablon boş ya da tek doğrultulu (düz kenar): her yere uyar
-        if _sabit_kaydirma_tutar(iz, o1, T, R1, tol):
-            continue
-        o2, o3 = ornekle(T, R2), ornekle(T, R3)
-        cevre = sorted((p for p in uc_noktalari[v] if math.hypot(p[0] - T[0], p[1] - T[1]) <= R1 * 0.7),
+        # Şablon ayırt edici olmalı; ok ucu düz bir birleşim çizgisinin ortasındaysa (alın kaynağı)
+        # çevre büyütülerek denenir.
+        for f in (1, 2, 3):
+            r1 = R1 * f
+            o1 = ornekle(T, r1)
+            if len(o1) >= 25 and _cok_yonlu(iz, segler, T, r1) and not _sabit_kaydirma_tutar(iz, o1, T, r1, tol):
+                break
+        else:
+            continue  # şablon her yere uyar (düz kenar): kopya aranmaz
+        o2, o3 = ornekle(T, R2 * f), ornekle(T, R3 * f)
+        cevre = sorted((p for p in uc_noktalari[v] if math.hypot(p[0] - T[0], p[1] - T[1]) <= r1 * 0.7),
                        key=lambda p: math.hypot(p[0] - T[0], p[1] - T[1]))
-        if not cevre:
-            continue
         bulunan = []  # (T2, m, skor)
-        for m in DONUSUMLER:
+        for m in (DONUSUMLER if cevre else ()):  # uç çevresinde dayanak yoksa yalnız simetri yayılımı
             d1 = [_uygula(m, x, y) for x, y in o1]
             d2 = d3 = None
             for A in cevre[:3]:  # birkaç dayanak noktası: biri kopyada eksik olabilir
@@ -241,6 +244,46 @@ def tipik_kopyalar(sv, kaynaklar, olcek):
                         d3 = [_uygula(m, x, y) for x, y in o3]
                     if _eslesir(iz, d2, T2, tol, ESIK2) and _eslesir(iz, d3, T2, tol, ESIK3):
                         bulunan.append((T2, m, _oran(iz, d1, T2) + _oran(iz, d2, T2) + _oran(iz, d3, T2)))
+        kayitlar.append(dict(k=k, T=T, v=v, o=(o1, o2, o3), bulunan=bulunan))
+
+    # Görünüş simetrisini yay: bir sembolün kopyası, görünüşün tamamına uyan bir simetriyle
+    # (ör. yatay eksene göre ayna) bulunduysa, aynı simetri o görünüşteki diğer sembollere de denenir.
+    # Çizgi parçalanması farklı olsa bile (uç noktalar tutmasa da) kopya böylece bulunur.
+    simetriler = []
+    for r in kayitlar:
+        for T2, m, skor in r["bulunan"]:
+            if skor >= 2.9:
+                Mt = _uygula(m, *r["T"])
+                c = (T2[0] - Mt[0], T2[1] - Mt[1])
+                if not any(s_[0] == r["v"] and s_[1] == m and math.hypot(c[0] - s_[2][0], c[1] - s_[2][1]) < 3
+                           for s_ in simetriler):
+                    simetriler.append((r["v"], m, c))
+    for r in kayitlar:
+        o1, o2, o3 = r["o"]
+        for v, m, c in simetriler:
+            if v != r["v"]:
+                continue
+            Mt = _uygula(m, *r["T"])
+            hedef = (Mt[0] + c[0], Mt[1] + c[1])
+            if math.hypot(hedef[0] - r["T"][0], hedef[1] - r["T"][1]) < olcek / 120:
+                continue
+            if any(math.hypot(hedef[0] - b[0][0], hedef[1] - b[0][1]) < 8 for b in r["bulunan"]):
+                continue
+            d = [[_uygula(m, x, y) for x, y in o] for o in (o1, o2, o3)]
+            en = None
+            for dx in (0, -1, 1, -2, 2):
+                for dy in (0, -1, 1, -2, 2):
+                    T2 = (hedef[0] + dx * 0.75, hedef[1] + dy * 0.75)
+                    if (_eslesir(iz, d[0], T2, tol, ESIK1) and _eslesir(iz, d[1], T2, tol, ESIK2)
+                            and _eslesir(iz, d[2], T2, tol, ESIK3)):
+                        sk = sum(_oran(iz, dd, T2) for dd in d)
+                        if en is None or sk > en[2]:
+                            en = (T2, m, sk)
+            if en:
+                r["bulunan"].append(en)
+
+    for r in kayitlar:
+        k, v, bulunan = r["k"], r["v"], r["bulunan"]
         gruplar = []  # birbirine çok yakın kopyalar tek numara, çok oklu
         for T2, m, skor in bulunan:
             if any(math.hypot(T2[0] - p[0], T2[1] - p[1]) < 12 for p in var_olan):
