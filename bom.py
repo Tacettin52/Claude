@@ -112,7 +112,13 @@ def kaynakli_mi(k):
         return False  # ISO 4014 - M8 x 50 gibi standart bağlantı elemanı
     if BAGLANTI_RE.search(k.get("tanim", "")):
         return False
+    if METAL_DISI_RE.search(k.get("tanim", "") + " " + k.get("malzeme", "")):
+        return False  # conta, seramik, kauçuk vb. kaynaklanmaz
     return True
+
+
+METAL_DISI_RE = re.compile(r"(?i)seal|gasket|conta|keram|ceram|rubber|kauçuk|epdm|ptfe|teflon|felt|"
+                           r"insulat|izolas|plastic|plasti̇k|nylon|polyam|\bpe\b|\bpp\b|\bpvc\b|viton|silikon|silicon")
 
 
 def balonlar(sv, pozlar):

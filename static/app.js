@@ -208,7 +208,7 @@ function projeAc(v) {
   turArayuz();
   document.title = `${S.ad} — Kaynak Haritası`;
   $("#bos").hidden = true; $("#tuval").hidden = false;
-  if (!S.bilgi.cizim_no && S.sayfaBilgi.length === 1) S.bilgi.cizim_no = S.sayfaBilgi[0].cizim_no;
+  if (S.sayfaBilgi.length === 1 && S.sayfaBilgi[0].cizim_no) S.bilgi.cizim_no = S.sayfaBilgi[0].cizim_no;
   bilgiFormDoldur(); topluAlanDoldur(); dugmeler(true);
   sayfaGoster(0, true);
   tabloCiz(); kontrolCiz(); seciliFormCiz();
@@ -790,6 +790,30 @@ function olaylar() {
     hepsiniCiz(); seciliFormCiz(); mesaj(`${v.kaynaklar.length} kaynak önerildi.`);
   };
   $("#btnNumarala").onclick = numarala;
+  // Alt liste: aç/kapat ve sürükleyerek yükseklik ayarı (tercih hatırlanır)
+  const listeAyarla = (kapali) => {
+    document.body.classList.toggle("listeKapali", kapali);
+    $("#btnListe").textContent = kapali ? "▲" : "▼";
+    $("#btnListe").title = kapali ? "Kaynak listesini aç (L)" : "Kaynak listesini kapat (L)";
+    try { localStorage.setItem("liste_kapali", kapali ? "1" : "0"); } catch (e) { /* yok say */ }
+  };
+  listeAyarla(localStorage.getItem("liste_kapali") === "1");
+  const kayitliBoy = localStorage.getItem("liste_boy");
+  if (kayitliBoy) document.body.style.setProperty("--liste-boy", kayitliBoy);
+  $("#btnListe").onclick = () => listeAyarla(!document.body.classList.contains("listeKapali"));
+  window.listeAcKapa = () => $("#btnListe").click();
+  $("#boyutTutamak").addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    const tasi = (ev) => {
+      const boy = Math.max(80, Math.min(window.innerHeight - 200, window.innerHeight - ev.clientY));
+      document.body.style.setProperty("--liste-boy", boy + "px");
+    };
+    const birak = () => {
+      document.removeEventListener("mousemove", tasi); document.removeEventListener("mouseup", birak);
+      try { localStorage.setItem("liste_boy", document.body.style.getPropertyValue("--liste-boy")); } catch (e2) { /* yok say */ }
+    };
+    document.addEventListener("mousemove", tasi); document.addEventListener("mouseup", birak);
+  });
   $("#btnExcel").onclick = () => postIndir("/api/excel", { doc_id: S.doc_id, tur: S.tur, bilgi: S.bilgi, kaynaklar: S.kaynaklar, sayfa_bilgi: S.sayfaBilgi });
   $("#btnHarita").onclick = () => postIndir("/api/harita", { doc_id: S.doc_id, kaynaklar: exportVeri(), boyut: $("#boyut").value, aciklama: $("#aciklama").checked });
   $("#btnKaydet").onclick = projeKaydet;
@@ -824,6 +848,7 @@ function olaylar() {
     else if (t === "a") modSec("ekle");
     else if (t === "f" || t === "b") modSec("saha");
     else if (t === "o") modSec("ok");
+    else if (t === "l") window.listeAcKapa();
     else if (e.key === "PageDown" && S.sayfa < S.sayfalar.length - 1) sayfaGoster(S.sayfa + 1);
     else if (e.key === "PageUp" && S.sayfa > 0) sayfaGoster(S.sayfa - 1);
     else if (e.key === "Escape") { S.secili.clear(); S.vurguPoz = null; secimGuncelle(); kontrolCiz(); modSec("sec"); }

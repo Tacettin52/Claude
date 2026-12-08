@@ -200,7 +200,7 @@ class SembolIzleyici:
         from tipik import _kalin_esik
         ince = _kalin_esik(self.sv.segmentler) or 99.0  # bacaklar ve referans ince çizgi olmalı
         kisa = [i for i, s in enumerate(self.seg)
-                if min_h < _uzun(s) < self.olcek / 90 and not _yatay(s, 0.3) and s[2] < ince]
+                if min_h < _uzun(s) < max(self.olcek / 90, yazi_h * 5) and not _yatay(s, 0.3) and s[2] < ince]
         uc = {}
         for i in kisa:
             s = self.seg[i]
@@ -316,10 +316,23 @@ def makine_tespit(sv):
             sinif = "BW"  # alın kaynağı: V / ½V sembolü veya s (dikiş kalınlığı) ölçüsü
             al["tip"] = alin.get(ref, "Alın")
         if uclar:
-            k = dict(x=uclar[0].x, y=uclar[0].y, kaynak="kaynak sembolü (ok ucu)", guven=0.85, sinif=sinif, alanlar=al)
-            if len(uclar) > 1:
-                k["ekuclar"] = [[u.x, u.y] for u in uclar[1:]]
-            adaylar.append(k)
+            # Okları birbirine yakın uçlar aynı birleşimdir (tek numara, çok ok). Uzak uçlar ayrı
+            # birleşimlerdir (ör. iki ayrı nervür): her biri ayrı numara alır.
+            esik = max(sv.rect.width, sv.rect.height) * 0.03
+            kumeler = []
+            for u in uclar:
+                for c in kumeler:
+                    if min(math.dist(u, v) for v in c) < esik:
+                        c.append(u)
+                        break
+                else:
+                    kumeler.append([u])
+            for c in kumeler:
+                k = dict(x=c[0].x, y=c[0].y, kaynak="kaynak sembolü (ok ucu)", guven=0.85, sinif=sinif,
+                         alanlar=dict(al), _sembol=ref)
+                if len(c) > 1:
+                    k["ekuclar"] = [[u.x, u.y] for u in c[1:]]
+                adaylar.append(k)
         else:
             sol, y, sag = ref
             adaylar.append(dict(x=sol, y=y, kaynak="kaynak sembolü (ok bulunamadı)", guven=0.45, sinif=sinif, alanlar=al))

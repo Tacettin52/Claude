@@ -70,7 +70,7 @@ Linux veya Mac'te `./baslat.sh` ile başlatabilirsiniz.
 5. **Excel Kaynak Listesi** ve **Numaralı Çizim (PDF)** düğmeleriyle çıktıları indirin.
 6. **Projeyi Kaydet**, çizimi ve kaynakları tek bir `.kaynak.json` dosyasında saklar. Sonra **Proje Aç** ile kaldığınız yerden devam edebilirsiniz.
 
-Kısayollar: `Ctrl+Z` geri al, `Delete` sil, `S` seç/taşı, `A` FW / atölye kaynağı ekle, `B` veya `F` BW / saha kaynağı ekle, `O` ek ok, `PageUp`/`PageDown` çizimler arası geçiş, `Ctrl + fare tekerleği` yakınlaştır.
+Kısayollar: `Ctrl+Z` geri al, `Delete` sil, `S` seç/taşı, `A` FW / atölye kaynağı ekle, `B` veya `F` BW / saha kaynağı ekle, `O` ek ok, `L` kaynak listesini aç/kapat, `PageUp`/`PageDown` çizimler arası geçiş, `Ctrl + fare tekerleği` yakınlaştır.
 
 ## Otomatik tespit neye bakar?
 

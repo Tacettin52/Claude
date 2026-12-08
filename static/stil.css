@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; font-size: 13px; color: #1d2430; background: #eef1f5; }
-body { display: grid; grid-template-rows: auto auto auto minmax(0,1fr) 34%; grid-template-areas: "ust" "mesaj" "ilerleme" "orta" "alt"; grid-template-columns: minmax(0,1fr); height: 100vh; overflow: hidden; }
+body { display: grid; grid-template-rows: auto auto auto minmax(0,1fr) var(--liste-boy, 34%); grid-template-areas: "ust" "mesaj" "ilerleme" "orta" "alt"; grid-template-columns: minmax(0,1fr); height: 100vh; overflow: hidden; }
 header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: #1f4e78; color: #fff; }
 header h1 { font-size: 16px; margin: 0 8px 0 0; }
 header label { display: flex; align-items: center; gap: 6px; }
@@ -83,3 +83,9 @@ button.aktif:hover:not(:disabled) { background: #1f4e78; color: #fff; }
 #ilerlemeAyrinti { margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #sayfaListe { max-width: 380px; padding: 3px; font: inherit; }
 header { grid-area: ust; } #mesaj { grid-area: mesaj; } #ilerleme { grid-area: ilerleme; } main { grid-area: orta; } #altPanel { grid-area: alt; }
+body.listeKapali { --liste-boy: auto; }
+body.listeKapali .tabloKap { display: none; }
+#btnListe { padding: 1px 7px; font-size: 11px; }
+#boyutTutamak { height: 6px; margin-top: -4px; cursor: ns-resize; background: transparent; }
+#boyutTutamak:hover { background: #9fbfe0; }
+body.listeKapali #boyutTutamak { display: none; }

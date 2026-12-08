@@ -10,6 +10,7 @@ değil) bir şablon olarak alınır. Aynı görünüşte bu şablonun öteleme, 
 (ör. düz bir kenar) kopya aranmaz.
 """
 import math
+import re
 from collections import defaultdict
 
 # 2x2 dönüşümler: 4 döndürme x ayna
@@ -118,6 +119,33 @@ def _gorunusler(segler, hucre):
     return ata
 
 
+def gorunus_haritasi(sv, olcek):
+    """Kalın çizgiler, nokta→görünüş no işlevi ve görünüş kutuları. Kalınlık ayrılamazsa None."""
+    esik = _kalin_esik(sv.segmentler)
+    if esik is None:
+        return None
+    segler = [((a.x, a.y), (b.x, b.y)) for a, b, w in sv.segmentler
+              if (w or 0) >= esik and 0.3 < math.dist(a, b) < olcek * 0.45]
+    h = olcek / 150
+    gor = _gorunusler(segler, h)
+
+    def gorunus(x, y):
+        c = (int(x // h), int(y // h))
+        for dx in (0, -1, 1):
+            for dy in (0, -1, 1):
+                v = gor.get((c[0] + dx, c[1] + dy))
+                if v is not None:
+                    return v
+        return None
+
+    kutular = {}
+    for (cx, cy), v in gor.items():
+        b = kutular.get(v)
+        x0, y0, x1, y1 = cx * h, cy * h, (cx + 1) * h, (cy + 1) * h
+        kutular[v] = (x0, y0, x1, y1) if b is None else (min(b[0], x0), min(b[1], y0), max(b[2], x1), max(b[3], y1))
+    return segler, gorunus, kutular
+
+
 def tipik_kopyalar(sv, kaynaklar, olcek):
     """kaynaklar: bu sayfada sembolden bulunmuş kaynaklar. Kopya kaynak sözlüklerini döndürür."""
     esik = _kalin_esik(sv.segmentler)
@@ -172,13 +200,15 @@ def tipik_kopyalar(sv, kaynaklar, olcek):
         adim = max(1, len(o) // 12)
         return o[::adim] + [p for j, p in enumerate(o) if j % adim]  # seyrek-önce sıra
 
+    kesitler = _kesit_gorunusleri(sv, gor, ghucre)
+
     for k in kaynaklar:
         if not k.get("kaynak", "").startswith("kaynak sembolü (ok ucu)"):
             continue
         T = (k["x"], k["y"])
         v = gorunus(*T)
-        if v is None:
-            continue
+        if v is None or v in kesitler:
+            continue  # kesitte simetrik görünen iki uç çoğu zaman aynı çevresel dikiştir
         o1 = ornekle(T, R1)
         if len(o1) < 25 or not _cok_yonlu(iz, segler, T, R1):
             continue  # şablon boş ya da tek doğrultulu (düz kenar): her yere uyar
@@ -210,9 +240,9 @@ def tipik_kopyalar(sv, kaynaklar, olcek):
                         d2 = [_uygula(m, x, y) for x, y in o2]
                         d3 = [_uygula(m, x, y) for x, y in o3]
                     if _eslesir(iz, d2, T2, tol, ESIK2) and _eslesir(iz, d3, T2, tol, ESIK3):
-                        bulunan.append((T2, m))
+                        bulunan.append((T2, m, _oran(iz, d1, T2) + _oran(iz, d2, T2) + _oran(iz, d3, T2)))
         gruplar = []  # birbirine çok yakın kopyalar tek numara, çok oklu
-        for T2, m in bulunan:
+        for T2, m, skor in bulunan:
             if any(math.hypot(T2[0] - p[0], T2[1] - p[1]) < 12 for p in var_olan):
                 continue
             if gorunus(*T2) != v:
@@ -223,12 +253,40 @@ def tipik_kopyalar(sv, kaynaklar, olcek):
                     break
             else:
                 gruplar.append(dict(x=T2[0], y=T2[1], sinif=k.get("sinif", "FW"), guven=0.5, _asil=k,
-                                    kaynak="tipik kopya (aynı birleşim simetrik/tekrar ediyor)",
+                                    kaynak="tipik kopya (aynı birleşim simetrik/tekrar ediyor)", _skor=skor,
                                     alanlar={a: b for a, b in k.get("alanlar", {}).items()
                                              if a in ("tip", "olcu", "uzunluk")}))
-            var_olan.append(T2)
+            pass  # kopyalar arası çakışma, adet sınırından sonra ayıklanır (tespit._adede_gore_sinirla)
         yeni += gruplar
     return yeni
+
+
+KESIT_RE = re.compile(r"^\s*([A-Z]{1,2})\s*[-–]\s*\1\b")
+
+
+def _kesit_gorunusleri(sv, gor, h):
+    """'A-A' gibi kesit etiketinin hemen altındaki görünüşler (kesit görünüşleri)."""
+    kutular = {}
+    for (cx, cy), v in gor.items():
+        b = kutular.get(v)
+        x0, y0, x1, y1 = cx * h, cy * h, (cx + 1) * h, (cy + 1) * h
+        kutular[v] = (x0, y0, x1, y1) if b is None else (min(b[0], x0), min(b[1], y0), max(b[2], x1), max(b[3], y1))
+    sonuc = set()
+    for x0, y0, x1, y1, t in sv.satirlar:
+        if not KESIT_RE.match(t):
+            continue
+        ex, ey = (x0 + x1) / 2, y1
+        en, en_d = None, 1e9
+        for v, (bx0, by0, bx1, by1) in kutular.items():
+            if bx1 - bx0 < h * 3:
+                continue
+            if bx0 - 40 <= ex <= bx1 + 40 and ey <= by1:
+                d = max(0.0, by0 - ey)
+                if d < en_d and d < 200:
+                    en, en_d = v, d
+        if en is not None:
+            sonuc.add(en)
+    return sonuc
 
 
 def _yakin_segler(iz, T, R):
@@ -269,6 +327,11 @@ def _eslesir(iz, ornek, T2, tol, oran=0.92):
             if kacan > izin:
                 return False
     return True
+
+
+def _oran(iz, ornek, T2):
+    t, dolu = iz.t, iz.dolu
+    return sum((int((T2[0] + x) // t), int((T2[1] + y) // t)) in dolu for x, y in ornek) / max(1, len(ornek))
 
 
 def _sabit_kaydirma_tutar(iz, ornek, T, R, tol):

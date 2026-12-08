@@ -152,12 +152,14 @@ class SayfaVeri:
                     p1, p2 = (it[1], it[4]) if duz else (it[1] * mat, it[4] * mat)
                     self.segmentler.append((p1, p2, w))
                     noktalar += [p1, p2]
-                elif it[0] == "re":
-                    r = it[1] * mat
-                    noktalar += [r.tl, r.br]
-                elif it[0] == "qu":
-                    q = it[1]
-                    noktalar += [q.ul * mat, q.lr * mat]
+                elif it[0] in ("re", "qu"):
+                    # dikdörtgen/dörtgen: dört kenarı da çizgi say (sac kesitleri böyle çizilebilir)
+                    q = it[1].quad if it[0] == "re" else it[1]
+                    k4 = [q.ul, q.ur, q.lr, q.ll] if duz else [q.ul * mat, q.ur * mat, q.lr * mat, q.ll * mat]
+                    if w > 0 or path.get("color") is not None:
+                        for j in range(4):
+                            self.segmentler.append((k4[j], k4[(j + 1) % 4], w))
+                    noktalar += [k4[0], k4[2]]
             if path.get("fill") is not None and noktalar:
                 r = pymupdf.Rect(path["rect"]) * mat
                 self.dolu_sekiller.append((r, len(path["items"]), path))
@@ -603,6 +605,54 @@ def tespit_et(pdf_yolu, tur, uc_noktalari=True, dosya_adlari=None, ilerleme=None
 TIPIK_KOPYA = True
 
 
+def _pozlari_bul(sv, kaynaklar, sb):
+    """Balon oklarından, olmazsa parça kalınlık/boy ölçüsünün BOM ile eşleşmesinden poz önerir."""
+    if sb["balonlar"]:
+        _parca_ata(kaynaklar, sb["balonlar"], max(sv.rect.width, sv.rect.height))
+    if sb.get("bom"):
+        from parca import parcalari_ata
+        from tipik import gorunus_haritasi
+        gh = gorunus_haritasi(sv, max(sv.rect.width, sv.rect.height))
+        if gh:
+            parcalari_ata(sv, kaynaklar, sb["bom"], *gh)
+
+
+def _adede_gore_sinirla(asillar, kopyalar, bom):
+    """İmalat mantığı: bir sembolün gösterdiği birleşim, parçası kaç adetse en çok o kadar yerde
+    tekrar eder. Sembolün kendi okları da sayılır. Örn. 2 adet nervür ve iki oklu tek sembol:
+    iki kaynak zaten var, kopya eklenmez."""
+    if not bom:
+        bom = {}
+
+    def adet(k):
+        al = k.get("alanlar", {})
+        pozlar = re.findall(r"Poz\s?(\w+)", (al.get("parca") or "") + " " + (al.get("_parca_aday") or ""))
+        adetler = [bom[p].get("adet_n", 1) for p in pozlar if p in bom and bom[p].get("kaynakli")]
+        if adetler:
+            return max(adetler)
+        return max((b.get("adet_n", 1) for b in bom.values() if b.get("kaynakli")), default=4)
+
+    sayac = {}
+    for k in asillar:
+        s = k.get("_sembol")
+        if s is not None:
+            sayac[s] = sayac.get(s, 0) + 1 + len(k.get("ekuclar", []))
+    kalan = []
+    for k in sorted(kopyalar, key=lambda k: -k.get("_skor", 0)):
+        asil = k.get("_asil") or {}
+        s = asil.get("_sembol", id(asil))
+        n = sayac.get(s, 1)
+        uclar = [(k["x"], k["y"])] + [tuple(u) for u in k.get("ekuclar", [])]
+        if any(math.hypot(u[0] - v[0], u[1] - v[1]) < 12 for u in uclar
+               for c in kalan for v in [(c["x"], c["y"])] + [tuple(w) for w in c.get("ekuclar", [])]):
+            continue  # başka sembolün kopyası zaten burada
+        if n + 1 + len(k.get("ekuclar", [])) <= adet(asil):
+            sayac[s] = n + 1 + len(k.get("ekuclar", []))
+            k.pop("_skor", None)
+            kalan.append(k)
+    return kalan
+
+
 def _sayfa_tespit(page, i, tur, uc_noktalari, sb, bommod, etiketleri_yerlestir):
     ad_ = sb["dosya"]
     if True:
@@ -631,12 +681,15 @@ def _sayfa_tespit(page, i, tur, uc_noktalari, sb, bommod, etiketleri_yerlestir):
             for a in sorted(ad, key=lambda a: -a.get("guven", 0)):
                 if all(math.hypot(a["x"] - b["x"], a["y"] - b["y"]) > esik for b in temiz):
                     temiz.append(a)
+            if tur == "celik":
+                _pozlari_bul(sv, temiz, sb)
             if tur == "celik" and TIPIK_KOPYA:
                 from tipik import tipik_kopyalar
-                temiz += tipik_kopyalar(sv, temiz, max(sv.rect.width, sv.rect.height))
+                kopyalar = tipik_kopyalar(sv, temiz, max(sv.rect.width, sv.rect.height))
+                temiz += _adede_gore_sinirla(temiz, kopyalar, sb.get("bom") or {})
             etiketleri_yerlestir(sv, temiz)
             ad = temiz
-        if sb["balonlar"]:
+        elif sb["balonlar"]:
             _parca_ata(ad, sb["balonlar"], max(sv.rect.width, sv.rect.height))
         for a in ad:  # tipik kopya aynı parçaların birleşimidir: pozları sembollü kaynaktan al
             asil = a.get("_asil")

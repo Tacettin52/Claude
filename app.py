@@ -97,6 +97,11 @@ def _hazirla(yol, tur, uc, adlar, ilerleme=None):
         numarala(kaynaklar, sb["onek"], sb["saha_onek"], basamak=sb.get("basamak", 0),
                  sayfa_basina=(tur == "celik"), satir=satir)
     for k in kaynaklar:  # tipik kopyalara hangi sembollü kaynağın tekrarı olduğunu yaz
+        k.pop("_sembol", None)
+        k.pop("_skor", None)
+        aday = k["alanlar"].pop("_parca_aday", None)
+        if aday and not k["alanlar"].get("aciklama"):
+            k["alanlar"]["aciklama"] = f"Birleşen parça adayları: {aday} (ölçüye göre ayırt edilemedi)"
         asil = k.pop("_asil", None)
         if asil is not None and not k["alanlar"].get("aciklama"):
             k["alanlar"]["aciklama"] = f"Tipik: {asil.get('no', '')} ile aynı birleşim (sembol yok)"
