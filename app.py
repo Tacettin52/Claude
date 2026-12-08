@@ -2,8 +2,17 @@
 
 Çalıştırma:  python app.py   →  tarayıcıda http://127.0.0.1:5000
 """
-import json
 import os
+import sys
+
+# Pencereli .exe'de konsol yoktur: çıktıyı ve olası hataları bir günlük dosyasına yaz
+if getattr(sys, "frozen", False):
+    _gunluk_klasor = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "KaynakHaritasi")
+    os.makedirs(_gunluk_klasor, exist_ok=True)
+    _gunluk = open(os.path.join(_gunluk_klasor, "gunluk.txt"), "w", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stderr = _gunluk
+
+import json
 import re
 import sys
 import threading

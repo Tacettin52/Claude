@@ -39,7 +39,12 @@ jobs:
             Start-Sleep -Seconds 2
             try { $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5080/ ; if ($r.StatusCode -eq 200) { $tamam = $true; break } } catch {}
           }
-          if (-not $tamam) { Stop-Process -Id $p.Id -Force; throw "EXE acilmadi" }
+          if (-not $tamam) {
+            Write-Host "Calisiyor mu: $(-not $p.HasExited)  Cikis kodu: $($p.ExitCode)"
+            Get-Content "$env:LOCALAPPDATA\KaynakHaritasi\gunluk.txt" -ErrorAction SilentlyContinue
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw "EXE acilmadi"
+          }
           $sonuc = curl.exe -s -F "pdf=@ornekler/ornek_celik.pdf" -F "tur=celik" http://127.0.0.1:5080/api/yukle | ConvertFrom-Json
           Stop-Process -Id $p.Id -Force
           Write-Host "EXE calisti; ornek celik ciziminde $($sonuc.kaynaklar.Count) kaynak bulundu"
