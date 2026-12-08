@@ -128,9 +128,13 @@ def balonlar(sv, pozlar):
             if 8 < r.width < olcek / 40 and abs(r.width - r.height) < 1.5:
                 daireler.append(r)
     sonuc = []
+    iz = None
     for x0, y0, x1, y1, t in sv.kelimeler:
         if t not in pozlar:
             continue
+        if iz is None:
+            from makine import Izgara
+            iz = Izgara(sv.segmentler, 40)
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         for r in daireler:
             if abs((r.x0 + r.x1) / 2 - cx) < r.width * 0.25 and abs((r.y0 + r.y1) / 2 - cy) < r.height * 0.3:
@@ -138,7 +142,8 @@ def balonlar(sv, pozlar):
                 yr = r.width / 2
                 uc = None
                 en = 0
-                for p1, p2, w in sv.segmentler:
+                for j in iz.yakin(merkez[0], merkez[1], yr + 2):  # yalnızca balonun çevresindeki çizgiler
+                    p1, p2, w = sv.segmentler[j]
                     for a, b in ((p1, p2), (p2, p1)):
                         if abs(math.dist(a, merkez) - yr) < 1.5 and math.dist(b, merkez) > yr * 1.5:
                             d = math.dist(b, merkez)

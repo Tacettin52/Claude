@@ -9,6 +9,7 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, a.binaries, a.datas, [],
     name="KaynakHaritasi",
+    icon="ikon.ico",  # masaüstü / görev çubuğu simgesi
     console=False,  # kendi penceresinde açılır; siyah komut penceresi yok
     upx=False,
 )

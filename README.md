@@ -14,7 +14,8 @@ CAD'den alınmış PDF çizimi verirsiniz. Program kaynak noktalarını bulur ve
 
 ## Çelik / Makine Ekipman çizimleri
 
-- **Projenin bütün çizimlerini birlikte açabilirsiniz** (ana montaj ve alt çizimler). Her çizim ayrı sekmede görünür ve kendi FW001'inden başlar.
+- **Projenin bütün çizimlerini birlikte açabilirsiniz** (ana montaj ve alt çizimler). Her çizim kendi FW001'inden başlar. Çok çizimde (ör. 250) çizimler bir listeden ve ◀ ▶ düğmeleriyle gezilir.
+- **İlerleme göstergesi:** Yükleme sırasında üç aşama ayrı ayrı izlenir: dosyaların aktarılması, çizimlerin birleştirilmesi ve kaynak tespiti. Hangi çizimde olunduğu, yüzde ve kalan süre görünür. Okunamayan bir çizim atlanır ve bildirilir; diğer çizimler işlenmeye devam eder.
 - **Kaynak sembolleri izlenir:** `a3` / `z5` gibi ölçülerin oturduğu referans çizgisi bulunur ve ok takip edilir. Numara okun gösterdiği birleşime verilir. Ölçü yazısı olmayan köşe kaynağı üçgenleri de yakalanır.
 - **Malzeme listesi (BOM) okunur.** Kaynak oklarının yakınındaki poz balonlarından birleşen parçalar önerilir (ör. "Poz 5 + Poz 1"). Malzeme de bu pozlardan yazılır.
 - **Parça Kontrol paneli:** Kaynaklı her poz için verilen kaynak numaraları listelenir.

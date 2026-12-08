@@ -2,6 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="{{ url_for('static', filename='ikon.png') }}">
 <title>Kaynak Haritası &amp; Kaynak Listesi</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="{{ url_for('static', filename='stil.css') }}">
@@ -26,6 +27,11 @@
 </header>
 
 <div id="mesaj" hidden></div>
+<div id="ilerleme" hidden>
+  <div class="ilerlemeUst"><b id="ilerlemeBaslik"></b><span id="ilerlemeYuzde"></span></div>
+  <div class="ilerlemeYol"><div id="ilerlemeCubuk"></div></div>
+  <div id="ilerlemeAyrinti" class="kucuk"></div>
+</div>
 
 <main>
   <section id="solPanel">

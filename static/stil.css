@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; font-size: 13px; color: #1d2430; background: #eef1f5; }
-body { display: grid; grid-template-rows: auto auto minmax(0,1fr) 34%; grid-template-columns: minmax(0,1fr); height: 100vh; overflow: hidden; }
+body { display: grid; grid-template-rows: auto auto auto minmax(0,1fr) 34%; grid-template-areas: "ust" "mesaj" "ilerleme" "orta" "alt"; grid-template-columns: minmax(0,1fr); height: 100vh; overflow: hidden; }
 header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: #1f4e78; color: #fff; }
 header h1 { font-size: 16px; margin: 0 8px 0 0; }
 header label { display: flex; align-items: center; gap: 6px; }
@@ -73,3 +73,13 @@ td.no input { font-weight: 700; width: 70px; }
 .balonIsaret { fill: rgba(10,100,214,.15); stroke: #0a64d6; stroke-width: 2; pointer-events: none; }
 #sayfaSekme { flex-wrap: wrap; }
 button.aktif:hover:not(:disabled) { background: #1f4e78; color: #fff; }
+#ilerleme { padding: 8px 14px 9px; background: #e8f1fb; border-bottom: 1px solid #b6cde6; }
+.ilerlemeUst { display: flex; justify-content: space-between; margin-bottom: 5px; }
+#ilerlemeYuzde { font-weight: 700; color: #1f4e78; }
+.ilerlemeYol { height: 10px; background: #fff; border: 1px solid #b6cde6; border-radius: 6px; overflow: hidden; position: relative; }
+#ilerlemeCubuk { height: 100%; width: 0; background: linear-gradient(90deg, #2e75b6, #4aa3df); transition: width .4s; }
+#ilerlemeCubuk.belirsiz { position: absolute; animation: belirsiz 1.3s ease-in-out infinite; }
+@keyframes belirsiz { 0% { left: -30%; } 100% { left: 100%; } }
+#ilerlemeAyrinti { margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sayfaListe { max-width: 380px; padding: 3px; font: inherit; }
+header { grid-area: ust; } #mesaj { grid-area: mesaj; } #ilerleme { grid-area: ilerleme; } main { grid-area: orta; } #altPanel { grid-area: alt; }

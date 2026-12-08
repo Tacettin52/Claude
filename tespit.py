@@ -139,16 +139,17 @@ class SayfaVeri:
         if self.yoksay_renkli:
             cizimler = [c for c in cizimler if not self._renkli(c.get("color")) and not self._renkli(c.get("fill"))]
         self.page_cizimler = cizimler
+        duz = page.rotation == 0
         for path in cizimler:
             w = path.get("width") or 0.0
             noktalar = []
             for it in path["items"]:
                 if it[0] == "l":
-                    p1, p2 = it[1] * mat, it[2] * mat
+                    p1, p2 = (it[1], it[2]) if duz else (it[1] * mat, it[2] * mat)
                     self.segmentler.append((p1, p2, w))
                     noktalar += [p1, p2]
                 elif it[0] == "c":
-                    p1, p2 = it[1] * mat, it[4] * mat
+                    p1, p2 = (it[1], it[4]) if duz else (it[1] * mat, it[4] * mat)
                     self.segmentler.append((p1, p2, w))
                     noktalar += [p1, p2]
                 elif it[0] == "re":
@@ -568,8 +569,10 @@ def _parca_ata(kaynaklar, balonlar, olcek):
             k.setdefault("alanlar", {})["parca"] = " + ".join(f"Poz {p}" for p in secilen)
 
 
-def tespit_et(pdf_yolu, tur, uc_noktalari=True, dosya_adlari=None):
-    """Dönen: (kaynaklar, genel bilgi, sayfa bilgileri)."""
+def tespit_et(pdf_yolu, tur, uc_noktalari=True, dosya_adlari=None, ilerleme=None):
+    """Dönen: (kaynaklar, genel bilgi, sayfa bilgileri).
+    ilerleme(i, n, dosya_adi): her sayfadan önce çağrılır. Bir sayfada hata olursa o sayfa atlanır
+    ve sayfa bilgisine 'hata' yazılır; diğer sayfalar işlenmeye devam eder."""
     import bom as bommod
     from yerlesim import etiketleri_yerlestir
 
@@ -577,18 +580,36 @@ def tespit_et(pdf_yolu, tur, uc_noktalari=True, dosya_adlari=None):
     bilgi = genel_bilgi(doc)
     kaynaklar = []
     sayfa_bilgi = []
+    n = len(doc)
     for i, page in enumerate(doc):
-        ad_ = (dosya_adlari or [""] * len(doc))[i] if dosya_adlari and i < len(dosya_adlari) else ""
-        sv = SayfaVeri(page)
+        ad_ = dosya_adlari[i] if dosya_adlari and i < len(dosya_adlari) else ""
+        if ilerleme:
+            ilerleme(i, n, ad_)
         sb = {"cizim_no": "", "baslik": "", "bom": {}, "balonlar": [], "dosya": ad_}
+        try:
+            ad = _sayfa_tespit(page, i, tur, uc_noktalari, sb, bommod, etiketleri_yerlestir)
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            sb["hata"] = f"{type(e).__name__}: {e}"
+            ad = []
+        sayfa_bilgi.append(sb)
+        kaynaklar.extend(ad)
+    doc.close()
+    return kaynaklar, bilgi, sayfa_bilgi
+
+
+def _sayfa_tespit(page, i, tur, uc_noktalari, sb, bommod, etiketleri_yerlestir):
+    ad_ = sb["dosya"]
+    if True:
+        sv = SayfaVeri(page)
         try:
             sb["cizim_no"] = bommod.cizim_no(page, ad_)
             sb["baslik"] = bommod.baslik(page)
             sb["bom"] = bommod.bom_oku(page)
             sb["balonlar"] = bommod.balonlar(sv, set(sb["bom"])) if sb["bom"] else []
         except Exception as e:  # BOM okunamazsa tespit yine çalışsın
-            sb["hata"] = str(e)
-        sayfa_bilgi.append(sb)
+            sb["bom_hata"] = str(e)
 
         mevcut = mevcut_harita(page)
         if mevcut:
@@ -613,9 +634,7 @@ def tespit_et(pdf_yolu, tur, uc_noktalari=True, dosya_adlari=None):
         for a in ad:
             a["sayfa"] = i
             a.setdefault("alanlar", {})
-            kaynaklar.append(a)
-    doc.close()
-    return kaynaklar, bilgi, sayfa_bilgi
+        return ad
 
 
 def numarala(kaynaklar, onek="W", saha_onek="FW", baslangic=1, ayri_saha=False, sira="konum", basamak=0,

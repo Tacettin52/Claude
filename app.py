@@ -16,6 +16,7 @@ import json
 import re
 import sys
 import threading
+import time
 import uuid
 import webbrowser
 
@@ -64,9 +65,9 @@ def anasayfa():
         for k, v in SABLONLAR.items()})
 
 
-def _hazirla(yol, tur, uc, adlar):
+def _hazirla(yol, tur, uc, adlar, ilerleme=None):
     """Tespit + varsayılan alanlar + numaralandırma."""
-    kaynaklar, bilgi, sayfa_bilgi = tespit_et(yol, tur, uc, adlar)
+    kaynaklar, bilgi, sayfa_bilgi = tespit_et(yol, tur, uc, adlar, ilerleme=ilerleme)
     sb = sablon(tur)
     for k in kaynaklar:
         al = dict(sb["varsayilan"])
@@ -105,62 +106,143 @@ def _boyutlar(yol):
     return r
 
 
+ISLER = {}  # arka plan işleri: is_id -> durum sözlüğü
+ISLER_KILIT = threading.Lock()
+
+
+def _is_guncelle(is_id, **kw):
+    with ISLER_KILIT:
+        ISLER[is_id].update(kw)
+
+
+def _yukle_isi(is_id, gecici, tur, uc):
+    """Yüklenen dosyaları birleştirir ve kaynak tespiti yapar; ilerlemeyi ISLER'e yazar."""
+    import shutil
+    try:
+        dosyalar = sorted(os.listdir(gecici), key=lambda a: a.lower())
+        gercek = ISLER[is_id]["adlar"]
+        doc_id = uuid.uuid4().hex
+        yol = _yol(doc_id, ".pdf")
+        birlesik = pymupdf.open()
+        adlar, hatali = [], []
+        n = len(dosyalar)
+        for i, f in enumerate(dosyalar):
+            ad_ = gercek.get(f, f)
+            _is_guncelle(is_id, asama="birlestir", i=i, n=n, dosya=ad_)
+            try:
+                d = pymupdf.open(os.path.join(gecici, f))
+                birlesik.insert_pdf(d, annots=True)
+                adlar += [ad_] * len(d)
+                d.close()
+            except Exception as e:
+                print("Açılamadı:", ad_, e)
+                hatali.append(ad_)
+        if not len(birlesik):
+            _is_guncelle(is_id, durum="hata", hata="Dosya okunamadı. Geçerli bir PDF seçin.")
+            return
+        _is_guncelle(is_id, asama="kaydet", i=n, n=n, dosya="")
+        birlesik.save(yol, garbage=3, deflate=True)
+        metin_var = any(p.get_text().strip() for p in birlesik)
+        birlesik.close()
+        ad = adlar[0] if n == 1 else f"Proje ({n} çizim)"
+        with open(_yol(doc_id, ".json"), "w", encoding="utf-8") as fh:
+            json.dump({"ad": ad, "adlar": adlar}, fh)
+        _is_guncelle(is_id, asama="tespit", i=0, n=len(adlar), dosya="", tespit_baslangic=time.time())
+        kaynaklar, bilgi, sayfa_bilgi = _hazirla(
+            yol, tur, uc, adlar, ilerleme=lambda i, n_, d: _is_guncelle(is_id, i=i, n=n_, dosya=d))
+        uyarilar = []
+        if hatali:
+            uyarilar.append("Açılamayan dosyalar: " + ", ".join(hatali))
+        bozuk = [f"{s_.get('dosya') or ('Sayfa ' + str(j + 1))}" for j, s_ in enumerate(sayfa_bilgi) if s_.get("hata")]
+        if bozuk:
+            uyarilar.append(f"{len(bozuk)} çizimde tespit hatası oldu (atlandı, elle ekleyebilirsiniz): "
+                            + ", ".join(bozuk[:10]) + (" …" if len(bozuk) > 10 else ""))
+        if not metin_var:
+            uyarilar.append("Bu PDF'te seçilebilir yazı yok (taranmış olabilir). Otomatik tespit sınırlı; "
+                            "kaynakları çizim üzerine tıklayarak ekleyebilirsiniz.")
+        elif not kaynaklar:
+            uyarilar.append("Otomatik tespit kaynak bulamadı. Çizime tıklayarak kaynak ekleyebilirsiniz.")
+        sonuc = dict(doc_id=doc_id, ad=ad, sayfalar=_boyutlar(yol), kaynaklar=kaynaklar, bilgi=bilgi,
+                     sayfa_bilgi=sayfa_bilgi, uyari=" ".join(uyarilar) or None)
+        _is_guncelle(is_id, durum="bitti", asama="bitti", i=len(adlar), sonuc=sonuc)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        _is_guncelle(is_id, durum="hata", hata=f"İşlem sırasında hata: {type(e).__name__}: {e}")
+    finally:
+        shutil.rmtree(gecici, ignore_errors=True)
+
+
 @app.post("/api/yukle")
 def yukle():
+    """Dosyaları hemen diske yazar, işi arka planda başlatır ve iş numarasını döner.
+    İlerleme /api/is/<is_id> ile izlenir."""
+    import tempfile
     dosyalar = [f for f in request.files.getlist("pdf") if f and f.filename]
     if not dosyalar:
         return jsonify(hata="PDF dosyası seçilmedi."), 400
     tur = request.form.get("tur", "celik")
     uc = request.form.get("uc", "1") == "1"
-    doc_id = uuid.uuid4().hex
-    yol = _yol(doc_id, ".pdf")
-    birlesik = pymupdf.open()
-    adlar = []
-    hatali = []
-    # çizim numarasına göre sırala (ana çizim / alt çizimler karışık gelebilir)
-    for f in sorted(dosyalar, key=lambda f: f.filename.lower()):
-        try:
-            d = pymupdf.open(stream=f.read(), filetype="pdf")
-        except Exception:
-            hatali.append(f.filename)
-            continue
-        birlesik.insert_pdf(d, annots=True)
-        adlar += [f.filename] * len(d)
-        d.close()
-    if not len(birlesik):
-        return jsonify(hata="Dosya okunamadı. Geçerli bir PDF seçin."), 400
-    birlesik.save(yol, garbage=3, deflate=True)
-    metin_var = any(p.get_text().strip() for p in birlesik)
-    birlesik.close()
-    ad = dosyalar[0].filename if len(dosyalar) == 1 else f"Proje ({len(dosyalar)} çizim)"
-    with open(_yol(doc_id, ".json"), "w", encoding="utf-8") as fh:
-        json.dump({"ad": ad, "adlar": adlar}, fh)
-    kaynaklar, bilgi, sayfa_bilgi = _hazirla(yol, tur, uc, adlar)
-    uyari = None
-    if hatali:
-        uyari = "Açılamayan dosyalar: " + ", ".join(hatali)
-    elif not metin_var:
-        uyari = ("Bu PDF'te seçilebilir yazı yok (taranmış olabilir). Otomatik tespit sınırlı; "
-                 "kaynakları çizim üzerine tıklayarak ekleyebilirsiniz.")
-    elif not kaynaklar:
-        uyari = "Otomatik tespit kaynak bulamadı. Çizime tıklayarak kaynak ekleyebilirsiniz."
-    return jsonify(doc_id=doc_id, ad=ad, sayfalar=_boyutlar(yol), kaynaklar=kaynaklar, bilgi=bilgi,
-                   sayfa_bilgi=sayfa_bilgi, uyari=uyari)
+    gecici = tempfile.mkdtemp(prefix="yukle_", dir=VERI)
+    adlar = {}
+    for j, f in enumerate(dosyalar):
+        # sıralama için dosya adını koru, çakışmayı önlemek için sıra no ekle
+        guvenli = f"{os.path.basename(f.filename)}__{j:05d}.pdf"
+        f.save(os.path.join(gecici, guvenli))
+        adlar[guvenli] = f.filename
+    is_id = uuid.uuid4().hex[:12]
+    with ISLER_KILIT:
+        ISLER[is_id] = {"durum": "calisiyor", "asama": "birlestir", "i": 0, "n": len(dosyalar),
+                        "dosya": "", "baslangic": time.time(), "adlar": adlar}
+    threading.Thread(target=_yukle_isi, args=(is_id, gecici, tur, uc), daemon=True).start()
+    return jsonify(is_id=is_id)
+
+
+@app.get("/api/is/<is_id>")
+def is_durumu(is_id):
+    with ISLER_KILIT:
+        d = ISLER.get(is_id)
+        if d is None:
+            return jsonify(hata="İş bulunamadı (program yeniden başlatılmış olabilir)."), 404
+        cevap = {k: v for k, v in d.items() if k != "adlar"}
+        if d["durum"] != "calisiyor":
+            ISLER.pop(is_id, None)  # sonuç bir kez teslim edilir
+    cevap["simdi"] = time.time()
+    return jsonify(cevap)
 
 
 @app.post("/api/tespit")
 def yeniden_tespit():
+    """Yeniden tespiti arka planda çalıştırır; ilerleme /api/is/<is_id> ile izlenir."""
     v = request.get_json()
-    yol = _yol(v.get("doc_id"), ".pdf")
+    doc_id = v.get("doc_id")
+    yol = _yol(doc_id, ".pdf")
     if not os.path.exists(yol):
         abort(404)
     try:
-        with open(_yol(v["doc_id"], ".json"), encoding="utf-8") as fh:
+        with open(_yol(doc_id, ".json"), encoding="utf-8") as fh:
             adlar = json.load(fh).get("adlar")
     except OSError:
         adlar = None
-    kaynaklar, bilgi, sayfa_bilgi = _hazirla(yol, v.get("tur", "celik"), v.get("uc", True), adlar)
-    return jsonify(kaynaklar=kaynaklar, bilgi=bilgi, sayfa_bilgi=sayfa_bilgi)
+    is_id = uuid.uuid4().hex[:12]
+    with ISLER_KILIT:
+        ISLER[is_id] = {"durum": "calisiyor", "asama": "tespit", "i": 0, "n": 0, "dosya": "",
+                        "baslangic": time.time(), "tespit_baslangic": time.time()}
+
+    def calis():
+        try:
+            kaynaklar, bilgi, sayfa_bilgi = _hazirla(
+                yol, v.get("tur", "celik"), v.get("uc", True), adlar,
+                ilerleme=lambda i, n_, d: _is_guncelle(is_id, i=i, n=n_, dosya=d))
+            _is_guncelle(is_id, durum="bitti", asama="bitti",
+                         sonuc=dict(kaynaklar=kaynaklar, bilgi=bilgi, sayfa_bilgi=sayfa_bilgi))
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            _is_guncelle(is_id, durum="hata", hata=f"Tespit sırasında hata: {type(e).__name__}: {e}")
+
+    threading.Thread(target=calis, daemon=True).start()
+    return jsonify(is_id=is_id)
 
 
 @app.post("/api/yerlestir")

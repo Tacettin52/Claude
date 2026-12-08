@@ -104,18 +104,99 @@ function turArayuz() {
 }
 
 // ------------------------------------------------------------------ yükleme
+// İlerleme göstergesi: her uzun işte ne yapıldığı, kaçıncı adımda olunduğu ve kalan süre görünür.
+function ilerlemeGoster(baslik, oran, ayrinti) {
+  const k = $("#ilerleme");
+  if (baslik === null) { k.hidden = true; return; }
+  k.hidden = false;
+  $("#ilerlemeBaslik").textContent = baslik;
+  $("#ilerlemeAyrinti").textContent = ayrinti || "";
+  const cubuk = $("#ilerlemeCubuk");
+  if (oran == null) { cubuk.classList.add("belirsiz"); cubuk.style.width = "30%"; }
+  else { cubuk.classList.remove("belirsiz"); cubuk.style.width = Math.max(1, Math.min(100, oran * 100)) + "%"; }
+  $("#ilerlemeYuzde").textContent = oran == null ? "" : `%${Math.floor(oran * 100)}`;
+}
+function sureYazi(sn) {
+  if (!isFinite(sn) || sn < 0) return "";
+  sn = Math.round(sn);
+  if (sn < 60) return `${sn} sn`;
+  const d = Math.floor(sn / 60), s = sn % 60;
+  return d < 60 ? `${d} dk ${s} sn` : `${Math.floor(d / 60)} sa ${d % 60} dk`;
+}
+async function jsonOku(r) {
+  // Sunucu JSON yerine hata sayfası dönerse arayüz takılı kalmasın
+  const t = await r.text();
+  try { return JSON.parse(t); } catch (e) { return { hata: `Sunucu beklenmeyen yanıt verdi (HTTP ${r.status}).` }; }
+}
+function gonderIlerlemeli(url, fd) {
+  // fetch yükleme yüzdesi vermez; XMLHttpRequest ile dosya gönderimini izliyoruz
+  return new Promise((coz) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", url);
+    const t0 = Date.now();
+    x.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const o = e.loaded / e.total, gecen = (Date.now() - t0) / 1000;
+      const kalan = o > 0.02 ? gecen * (1 - o) / o : NaN;
+      ilerlemeGoster("1/3 Dosyalar programa aktarılıyor", o,
+        `${(e.loaded / 1048576).toFixed(1)} / ${(e.total / 1048576).toFixed(1)} MB` + (sureYazi(kalan) ? ` · kalan ≈ ${sureYazi(kalan)}` : ""));
+    };
+    x.onload = () => { let v; try { v = JSON.parse(x.responseText); } catch (e) { v = { hata: `Sunucu beklenmeyen yanıt verdi (HTTP ${x.status}).` }; } coz({ ok: x.status < 400, v }); };
+    x.onerror = () => coz({ ok: false, v: { hata: "Programın arka plan sunucusuna ulaşılamadı." } });
+    x.send(fd);
+  });
+}
+async function isIzle(is_id, toplamAsama = 3) {
+  // Arka plandaki işi sonuçlanana kadar izler; sonucu veya {hata} döner
+  const asamaAd = toplamAsama === 3
+    ? { birlestir: "2/3 Çizimler birleştiriliyor", kaydet: "2/3 Birleşik çizim kaydediliyor", tespit: "3/3 Kaynaklar tespit ediliyor" }
+    : { tespit: "Kaynaklar yeniden tespit ediliyor" };
+  let hataSay = 0;
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 600));
+    let r, v;
+    try { r = await fetch(`/api/is/${is_id}`); v = await jsonOku(r); }
+    catch (e) {
+      if (++hataSay > 15) return { hata: "Arka plan sunucusundan yanıt alınamıyor." };
+      continue;
+    }
+    if (!r.ok) return { hata: v.hata || "İş durumu alınamadı." };
+    hataSay = 0;
+    if (v.durum === "bitti") { ilerlemeGoster(null); return v.sonuc; }
+    if (v.durum === "hata") { ilerlemeGoster(null); return { hata: v.hata }; }
+    const n = v.n || 0, i = v.i || 0;
+    let ayr = n ? `${Math.min(i + 1, n)} / ${n}` : "";
+    if (v.dosya) ayr += ` · ${v.dosya}`;
+    if (v.asama === "tespit" && i > 0 && v.tespit_baslangic) {
+      const gecen = v.simdi - v.tespit_baslangic;
+      ayr += ` · kalan ≈ ${sureYazi(gecen / i * (n - i))}`;
+    }
+    ayr += ` · geçen süre ${sureYazi(v.simdi - v.baslangic)}`;
+    ilerlemeGoster(asamaAd[v.asama] || "İşleniyor", n ? i / n : null, ayr);
+  }
+}
+
 async function pdfYukle(dosyalar) {
   const fd = new FormData();
   for (const d of dosyalar) fd.append("pdf", d);
   fd.append("tur", $("#tur").value);
   fd.append("uc", $("#uc").checked ? "1" : "0");
-  mesaj(`${dosyalar.length} çizim okunuyor; kaynak sembolleri ve malzeme listeleri inceleniyor…`);
-  const r = await fetch("/api/yukle", { method: "POST", body: fd });
-  const v = await r.json();
-  if (!r.ok) return mesaj(v.hata || "Yükleme başarısız.", true);
-  projeAc(v);
-  const eksik = kontrolHesapla().reduce((a, c) => a + c.satirlar.filter((s) => s.durum === "eksik").length, 0);
-  mesaj(v.uyari || `${v.kaynaklar.length} kaynak önerildi` + (eksik ? `, ${eksik} pozda kaynak eksik görünüyor (Parça Kontrol paneline bakın).` : ". Kontrol edin."));
+  mesaj(null);
+  $("#pdfSec").disabled = true;
+  try {
+    ilerlemeGoster("1/3 Dosyalar programa aktarılıyor", 0, `${dosyalar.length} dosya`);
+    const g = await gonderIlerlemeli("/api/yukle", fd);
+    if (!g.ok) { ilerlemeGoster(null); return mesaj(g.v.hata || "Yükleme başarısız.", true); }
+    const v = await isIzle(g.v.is_id);
+    if (v.hata) return mesaj(v.hata, true);
+    projeAc(v);
+    const eksik = kontrolHesapla().reduce((a, c) => a + c.satirlar.filter((s) => s.durum === "eksik").length, 0);
+    mesaj((v.uyari ? v.uyari + " " : "") + `${v.kaynaklar.length} kaynak önerildi` + (eksik ? `, ${eksik} pozda kaynak eksik görünüyor (Parça Kontrol paneline bakın).` : ". Kontrol edin."), !!v.uyari && !v.kaynaklar.length);
+  } catch (e) {
+    ilerlemeGoster(null); mesaj("Beklenmeyen hata: " + e.message, true);
+  } finally {
+    $("#pdfSec").disabled = false; $("#pdfSec").value = "";
+  }
 }
 
 function projeAc(v) {
@@ -145,16 +226,37 @@ function sayfaSekmeleri() {
   const k = $("#sayfaSekme"); k.innerHTML = "";
   if (S.sayfalar.length < 2) return;
   const kont = kontrolHesapla();
-  S.sayfalar.forEach((_, i) => {
-    const b = document.createElement("button");
+  const etiket = (i) => {
     const n = S.kaynaklar.filter((x) => x.sayfa === i).length;
     const eksik = (kont[i]?.satirlar || []).filter((s) => s.durum === "eksik").length;
-    b.textContent = `${sayfaAdi(i)} (${n})` + (eksik ? " ⚠" : "");
-    b.title = (S.sayfaBilgi[i]?.baslik || "") + (eksik ? ` — ${eksik} pozda kaynak eksik` : "");
-    b.onclick = () => sayfaGoster(i);
-    if (i === S.sayfa) b.classList.add("aktif");
-    k.appendChild(b);
+    return { yazi: `${sayfaAdi(i)} (${n})` + (eksik ? " ⚠" : "") + (S.sayfaBilgi[i]?.hata ? " ✖" : ""), eksik };
+  };
+  if (S.sayfalar.length <= 8) {
+    S.sayfalar.forEach((_, i) => {
+      const b = document.createElement("button"); const e = etiket(i);
+      b.textContent = e.yazi;
+      b.title = (S.sayfaBilgi[i]?.baslik || "") + (e.eksik ? ` — ${e.eksik} pozda kaynak eksik` : "");
+      b.onclick = () => sayfaGoster(i);
+      if (i === S.sayfa) b.classList.add("aktif");
+      k.appendChild(b);
+    });
+    return;
+  }
+  // Çok çizimde sekme yerine liste + önceki/sonraki
+  const onc = document.createElement("button"); onc.textContent = "◀"; onc.title = "Önceki çizim (PageUp)";
+  onc.disabled = S.sayfa === 0; onc.onclick = () => sayfaGoster(S.sayfa - 1);
+  const sec = document.createElement("select"); sec.id = "sayfaListe";
+  S.sayfalar.forEach((_, i) => {
+    const o = document.createElement("option"); o.value = i;
+    o.textContent = `${i + 1}. ${etiket(i).yazi}` + (S.sayfaBilgi[i]?.baslik ? ` — ${S.sayfaBilgi[i].baslik}` : "");
+    if (i === S.sayfa) o.selected = true;
+    sec.appendChild(o);
   });
+  sec.onchange = () => sayfaGoster(+sec.value);
+  const son = document.createElement("button"); son.textContent = "▶"; son.title = "Sonraki çizim (PageDown)";
+  son.disabled = S.sayfa === S.sayfalar.length - 1; son.onclick = () => sayfaGoster(S.sayfa + 1);
+  const say = document.createElement("span"); say.className = "kaynakEtiket"; say.textContent = `${S.sayfa + 1} / ${S.sayfalar.length} çizim`;
+  k.append(onc, sec, son, say);
 }
 function sayfaGoster(n, sigdir = false) {
   const ayni = n === S.sayfa && !sigdir;
@@ -678,10 +780,12 @@ function olaylar() {
   });
   $("#btnTespit").onclick = async () => {
     if (S.kaynaklar.length && !confirm("Mevcut kaynak listesi silinip otomatik tespit yeniden yapılacak. Devam edilsin mi?")) return;
-    mesaj("Tespit ediliyor…");
+    mesaj(null); ilerlemeGoster("Kaynaklar yeniden tespit ediliyor", null, "başlatılıyor…");
     const r = await fetch("/api/tespit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ doc_id: S.doc_id, tur: S.tur, uc: $("#uc").checked }) });
-    const v = await r.json();
-    if (!r.ok) return mesaj("Tespit başarısız.", true);
+    const b = await jsonOku(r);
+    if (!r.ok) { ilerlemeGoster(null); return mesaj(b.hata || "Tespit başarısız (çizim sunucuda bulunamadı; PDF'i tekrar açın).", true); }
+    const v = await isIzle(b.is_id, 1);
+    if (v.hata) return mesaj(v.hata, true);
     gecmisEkle(); S.kaynaklar = v.kaynaklar; S.sayfaBilgi = v.sayfa_bilgi || S.sayfaBilgi; S.secili.clear();
     hepsiniCiz(); seciliFormCiz(); mesaj(`${v.kaynaklar.length} kaynak önerildi.`);
   };

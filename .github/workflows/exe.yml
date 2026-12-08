@@ -45,8 +45,17 @@ jobs:
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
             throw "EXE acilmadi"
           }
-          $sonuc = curl.exe -s -F "pdf=@ornekler/ornek_celik.pdf" -F "tur=celik" http://127.0.0.1:5080/api/yukle | ConvertFrom-Json
-          Stop-Process -Id $p.Id -Force
+          $is = curl.exe -s -F "pdf=@ornekler/ornek_celik.pdf" -F "tur=celik" http://127.0.0.1:5080/api/yukle | ConvertFrom-Json
+          $sonuc = $null
+          for ($j = 0; $j -lt 120; $j++) {
+            Start-Sleep -Milliseconds 500
+            $d = curl.exe -s "http://127.0.0.1:5080/api/is/$($is.is_id)" | ConvertFrom-Json
+            Write-Host "ilerleme: $($d.durum) $($d.asama) $($d.i)/$($d.n)"
+            if ($d.durum -eq "hata") { throw "Is hata verdi: $($d.hata)" }
+            if ($d.durum -eq "bitti") { $sonuc = $d.sonuc; break }
+          }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $sonuc) { throw "Is zamaninda bitmedi" }
           Write-Host "EXE calisti; ornek celik ciziminde $($sonuc.kaynaklar.Count) kaynak bulundu"
           if ($sonuc.kaynaklar.Count -lt 4) { throw "Beklenen kaynak sayisi bulunamadi" }
 
