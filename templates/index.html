@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kaynak Haritası &amp; Kaynak Listesi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='stil.css') }}">
+</head>
+<body>
+<header>
+  <h1>Kaynak Haritası &amp; Listesi</h1>
+  <label class="dugme ana" title="Birden fazla çizim seçebilirsiniz (ana çizim + alt çizimler)">📄 Çizim(ler) Aç<input type="file" id="pdfSec" accept="application/pdf" multiple hidden></label>
+  <label>Çizim türü
+    <select id="tur">
+      {% for k, v in sablonlar.items() %}<option value="{{k}}">{{v.ad}}</option>{% endfor %}
+    </select>
+  </label>
+  <label id="ucKutu" title="Boru hattı uçlarına (flanş, kapak vb.) kaynak öner"><input type="checkbox" id="uc" checked> Hat uçlarına kaynak öner</label>
+  <span class="ayrac"></span>
+  <button id="btnTespit" disabled title="Otomatik tespiti tekrar çalıştır (mevcut liste silinir)">🔍 Yeniden Tespit</button>
+  <button id="btnExcel" disabled class="yesil">⬇ Excel Kaynak Listesi</button>
+  <button id="btnHarita" disabled class="yesil">⬇ Numaralı Çizim (PDF)</button>
+  <span class="ayrac"></span>
+  <button id="btnKaydet" disabled title="Çizim + kaynaklar tek dosyada (.kaynak.json)">💾 Projeyi Kaydet</button>
+  <label class="dugme">📂 Proje Aç<input type="file" id="projeSec" accept=".json" hidden></label>
+</header>
+
+<div id="mesaj" hidden></div>
+
+<main>
+  <section id="solPanel">
+    <div class="arac">
+      <div class="grup" id="modlar">
+        <button data-mod="sec" class="aktif" title="Ok ucunu sürükle: kaynak yeri. Kutuyu sürükle: etiket yeri. (S)">✋ Seç / Taşı</button>
+        <button data-mod="ekle" id="modEkle" title="Çizime tıkla: kaynak ekle (A)">➕ Atölye Kaynağı</button>
+        <button data-mod="saha" id="modSaha" title="Çizime tıkla: kaynak ekle (F)">➕ Saha Kaynağı</button>
+        <button data-mod="ok" title="Seçili kaynağa ek ok ekle: aynı numara birden fazla yeri gösterir (O)">↗ Ek Ok</button>
+      </div>
+      <div class="grup">
+        <button id="zoomEksi">−</button><span id="zoomYazi">100%</span><button id="zoomArti">+</button>
+        <button id="zoomSigdir">Sığdır</button>
+      </div>
+      <div class="grup" id="sayfaSekme"></div>
+      <div class="grup">
+        <button id="btnGeri" title="Geri al (Ctrl+Z)">↶ Geri Al</button>
+        <button id="btnSil" title="Seçili kaynakları sil (Delete)">🗑 Sil</button>
+        <button id="btnBirlestir" title="Seçili kaynakları tek kutuda göster (ör. BW001 / BW003)">⧉ Tek kutu</button>
+        <button id="btnAyir" title="Ortak kutudaki kaynakları ayır">⧈ Ayır</button>
+        <button id="btnYerlestir" title="Etiket kutularını boş yerlere yeniden yerleştir">✨ Kutuları yerleştir</button>
+      </div>
+    </div>
+    <div id="gorunum">
+      <div id="bos">
+        <p><b>Başlamak için çizim PDF'ini açın.</b></p>
+        <ol>
+          <li>Çizim türünü seçin. Çelik / makine ekipman için tek seferde projenin tüm çizimlerini (ana + alt çizimler) seçebilirsiniz.</li>
+          <li>Program kaynak sembollerini izler, BOM'u okur ve kaynakları poz numaralarıyla eşleştirir.</li>
+          <li><b>Parça Kontrol</b> paneli kaynak atanmamış pozları gösterir. Eksik birleşimleri çizime tıklayarak ekleyin.</li>
+          <li>Kaynak seçiliyken Parça Kontrol'de bir poza tıklayarak o pozu kaynağa atayın.</li>
+          <li>Excel listesini ve numaralı çizimi (düzenlenebilir PDF açıklaması) indirin.</li>
+        </ol>
+        <p class="kucuk">En iyi sonuç: AutoCAD / SolidWorks / Tekla'dan doğrudan alınmış PDF.</p>
+      </div>
+      <div id="tuval" hidden>
+        <img id="sayfaResim" alt="">
+        <svg id="katman" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+    </div>
+  </section>
+
+  <aside id="sagPanel">
+    <details open>
+      <summary>Proje bilgileri</summary>
+      <div class="form" id="bilgiForm">
+        <label>Proje<input data-b="proje"></label>
+        <label>Çizim No<input data-b="cizim_no"></label>
+        <label>Rev<input data-b="rev"></label>
+        <label>Hat / Parça No<input data-b="hat_no"></label>
+        <label>Hazırlayan<input data-b="hazirlayan"></label>
+        <label>Tarih<input data-b="tarih" placeholder="gg.aa.yyyy"></label>
+      </div>
+    </details>
+
+    <details open>
+      <summary>Numaralandırma</summary>
+      <div class="form">
+        <label>Önek<input id="onek" value="W"></label>
+        <label>Saha öneki<input id="sahaOnek" value="FW"></label>
+        <label>Başlangıç no<input id="baslangic" type="number" value="1" min="0"></label>
+        <label class="satir"><input type="checkbox" id="ayriSaha"> Saha kaynaklarını ayrı numarala (FW1, FW2…)</label>
+        <label>Basamak (3 → FW001)<input id="basamak" type="number" value="0" min="0" max="5"></label>
+        <label class="satir"><input type="checkbox" id="sayfaBasina"> Her çizimde 1'den başla</label>
+        <label>Sıra
+          <select id="sira">
+            <option value="konum">Çizimdeki konuma göre (yukarıdan aşağı, soldan sağa)</option>
+            <option value="ekleme">Mevcut sırayı koru (tablodaki sıra)</option>
+          </select>
+        </label>
+        <button id="btnNumarala" disabled>🔢 Yeniden Numarala</button>
+      </div>
+    </details>
+
+    <details open id="kontrolKutu" hidden>
+      <summary>Parça Kontrol (BOM) <span id="kontrolOzet"></span></summary>
+      <div class="form" id="kontrolListe"></div>
+    </details>
+
+    <details open id="seciliKutu">
+      <summary>Seçili kaynak <span id="seciliSayi"></span></summary>
+      <div class="form" id="seciliForm"><p class="kucuk">Çizimde veya tabloda bir kaynak seçin. Ctrl/Shift ile çoklu seçim.</p></div>
+    </details>
+
+    <details open>
+      <summary>Toplu doldur</summary>
+      <div class="form">
+        <label>Alan<select id="topluAlan"></select></label>
+        <label>Değer<input id="topluDeger" list="oneriler"></label>
+        <div class="ikili">
+          <button id="btnTopluSecili">Seçililere uygula</button>
+          <button id="btnTopluTum">Tümüne uygula</button>
+        </div>
+        <label class="satir"><input type="checkbox" id="sadeceBos" checked> Sadece boş olanları doldur</label>
+      </div>
+    </details>
+
+    <details>
+      <summary>Çizim çıktısı ayarları</summary>
+      <div class="form">
+        <label>Etiket boyutu<input type="range" id="boyut" min="0.5" max="2" step="0.1" value="1"></label>
+        <label class="satir"><input type="checkbox" id="aciklama" checked> Düzenlenebilir PDF açıklaması olarak (Adobe/Bluebeam'de taşınabilir)</label>
+      </div>
+    </details>
+    <datalist id="oneriler"></datalist>
+  </aside>
+</main>
+
+<section id="altPanel">
+  <div class="tabloBaslik">
+    <b>Kaynak Listesi</b> <span id="ozet"></span>
+    <input id="ara" placeholder="Listede ara…">
+  </div>
+  <div class="tabloKap"><table id="tablo"><thead></thead><tbody></tbody></table></div>
+</section>
+
+<script>window.SABLONLAR = {{ sablonlar|tojson }};</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

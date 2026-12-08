@@ -1,0 +1,47 @@
+name: Windows EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Kutuphaneleri kur
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Test
+        run: python ci_test.py
+
+      - name: EXE olustur
+        run: pyinstaller --noconfirm --clean KaynakHaritasi.spec
+
+      - name: Artifact olarak yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: KaynakHaritasi
+          path: dist/KaynakHaritasi.exe
+
+      - name: Release olarak yayinla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: surum-${{ github.run_number }}
+          name: Kaynak Haritasi - surum ${{ github.run_number }}
+          body: |
+            Indir: **KaynakHaritasi.exe** (asagida, Assets). Kurulum gerekmez; cift tiklayin.
+            Degisiklik: ${{ github.event.head_commit.message }}
+          files: dist/KaynakHaritasi.exe
+          make_latest: true
