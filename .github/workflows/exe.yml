@@ -50,6 +50,26 @@ jobs:
           Write-Host "EXE calisti; ornek celik ciziminde $($sonuc.kaynaklar.Count) kaynak bulundu"
           if ($sonuc.kaynaklar.Count -lt 4) { throw "Beklenen kaynak sayisi bulunamadi" }
 
+      - name: EXE'yi masaustu penceresi modunda dene
+        shell: pwsh
+        run: |
+          $env:PORT = "5090"
+          $p = Start-Process -FilePath dist\KaynakHaritasi.exe -PassThru
+          $tamam = $false
+          for ($i = 0; $i -lt 45; $i++) {
+            Start-Sleep -Seconds 2
+            try { $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5090/ ; if ($r.StatusCode -eq 200) { $tamam = $true; break } } catch {}
+          }
+          Start-Sleep -Seconds 10
+          $gunluk = Get-Content "$env:LOCALAPPDATA\KaynakHaritasi\gunluk.txt" -Raw -ErrorAction SilentlyContinue
+          Write-Host "Gunluk:"; Write-Host $gunluk
+          $acik = -not $p.HasExited
+          $pencere = (Get-Process -Id $p.Id -ErrorAction SilentlyContinue).MainWindowTitle
+          Write-Host "Sunucu: $tamam  Program acik: $acik  Pencere basligi: '$pencere'"
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $tamam -or -not $acik) { throw "Masaustu modu calismadi" }
+          if ($gunluk -match "Masa.st. penceresi a..lamad") { throw "Pencere acilamadi" }
+
       - name: Artifact olarak yukle
         uses: actions/upload-artifact@v4
         with:
