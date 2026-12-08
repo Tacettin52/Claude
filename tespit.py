@@ -599,6 +599,10 @@ def tespit_et(pdf_yolu, tur, uc_noktalari=True, dosya_adlari=None, ilerleme=None
     return kaynaklar, bilgi, sayfa_bilgi
 
 
+# Tipik sembolleri aynı görünüşteki simetrik/tekrarlı birleşimlere de uygula
+TIPIK_KOPYA = True
+
+
 def _sayfa_tespit(page, i, tur, uc_noktalari, sb, bommod, etiketleri_yerlestir):
     ad_ = sb["dosya"]
     if True:
@@ -627,10 +631,17 @@ def _sayfa_tespit(page, i, tur, uc_noktalari, sb, bommod, etiketleri_yerlestir):
             for a in sorted(ad, key=lambda a: -a.get("guven", 0)):
                 if all(math.hypot(a["x"] - b["x"], a["y"] - b["y"]) > esik for b in temiz):
                     temiz.append(a)
+            if tur == "celik" and TIPIK_KOPYA:
+                from tipik import tipik_kopyalar
+                temiz += tipik_kopyalar(sv, temiz, max(sv.rect.width, sv.rect.height))
             etiketleri_yerlestir(sv, temiz)
             ad = temiz
         if sb["balonlar"]:
             _parca_ata(ad, sb["balonlar"], max(sv.rect.width, sv.rect.height))
+        for a in ad:  # tipik kopya aynı parçaların birleşimidir: pozları sembollü kaynaktan al
+            asil = a.get("_asil")
+            if asil is not None and asil.get("alanlar", {}).get("parca"):
+                a.setdefault("alanlar", {})["parca"] = asil["alanlar"]["parca"]
         for a in ad:
             a["sayfa"] = i
             a.setdefault("alanlar", {})

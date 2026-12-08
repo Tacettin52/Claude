@@ -190,6 +190,58 @@ class SembolIzleyici:
         return sonuc
 
 
+    def alin_semboller(self):
+        """Alın kaynağı sembolleri: referans çizgisine sivri ucuyla oturan V (iki eğik bacak)
+        veya ½V (bir dik, bir eğik bacak). Dönen: [(seg_indeksi, tip, yükseklik)]."""
+        # sembol boyu yazı boyuna yakındır; parça üzerindeki küçük V'ler (cıvata, somun) elenir
+        yuks = sorted(k[3] - k[1] for k in self.sv.kelimeler if 2 < k[3] - k[1] < 40)
+        yazi_h = yuks[len(yuks) // 2] if yuks else self.olcek / 250
+        min_h = yazi_h * 0.55
+        from tipik import _kalin_esik
+        ince = _kalin_esik(self.sv.segmentler) or 99.0  # bacaklar ve referans ince çizgi olmalı
+        kisa = [i for i, s in enumerate(self.seg)
+                if min_h < _uzun(s) < self.olcek / 90 and not _yatay(s, 0.3) and s[2] < ince]
+        uc = {}
+        for i in kisa:
+            s = self.seg[i]
+            for p, q in ((s[0], s[1]), (s[1], s[0])):
+                uc.setdefault((round(p.x), round(p.y)), []).append((i, p, q))
+        sonuc, goruldu = [], set()
+        for anahtar, liste in uc.items():
+            adaylar = [c for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                       for c in uc.get((anahtar[0] + dx, anahtar[1] + dy), [])]
+            for i, V, P in liste:
+                for j, V2, Q in adaylar:
+                    if j <= i or math.dist(V, V2) > 0.6:
+                        continue
+                    dyp, dyq = P.y - V.y, Q.y - V.y
+                    if dyp * dyq <= 0 or min(abs(dyp), abs(dyq)) < min_h:
+                        continue  # iki bacak çizginin aynı tarafında olmalı (ok başı değil)
+                    if abs(abs(dyp) - abs(dyq)) > max(abs(dyp), abs(dyq)) * 0.25:
+                        continue
+                    dikp, dikq = abs(P.x - V.x) < 0.4, abs(Q.x - V.x) < 0.4
+                    if dikp and dikq:
+                        continue
+                    if not (dikp or dikq) and (P.x - V.x) * (Q.x - V.x) >= 0:
+                        continue  # V: bacaklar iki yana açılır
+                    a1 = math.atan2(abs(dyp), P.x - V.x)
+                    a2 = math.atan2(abs(dyq), Q.x - V.x)
+                    aci = math.degrees(abs(a1 - a2))
+                    if not (30 <= aci <= 120):
+                        continue
+                    # sivri uç bir yatay referans çizgisinin üstünde olmalı
+                    for k in self.iz.yakin(V.x, V.y, 1.0):
+                        r = self.seg[k]
+                        if (_yatay(r) and abs(r[0].y - V.y) < 0.6 and _uzun(r) > abs(dyp) * 1.5 and r[2] < ince
+                                and min(r[0].x, r[1].x) - 0.5 <= V.x <= max(r[0].x, r[1].x) + 0.5):
+                            anahtar2 = (k, round(V.x))
+                            if anahtar2 not in goruldu:
+                                goruldu.add(anahtar2)
+                                sonuc.append((k, "Alın (½V)" if (dikp or dikq) else "Alın (V)", abs(dyp)))
+                            break
+        return sonuc
+
+
 def makine_tespit(sv):
     iz = SembolIzleyici(sv)
     semboller = {}  # referans çizgisi -> bilgi
@@ -234,6 +286,15 @@ def makine_tespit(sv):
         if iz.oklar(ref, r.height):
             ekle(ref, r.height)
 
+    # alın kaynağı sembolleri (V, ½V): yazı olmasa da aranır; bulunduğu referans BW olur
+    alin = {}
+    for k, tip, h in iz.alin_semboller():
+        ref = iz._uzat(k)
+        iz.ref_kalinlik.setdefault(ref, iz.seg[k][2])
+        alin.setdefault(ref, tip)
+        if ref not in semboller and iz.oklar(ref, h):
+            ekle(ref, h)
+
     adaylar = []
     for ref, b in semboller.items():
         h = b["h"]
@@ -250,12 +311,16 @@ def makine_tespit(sv):
                 al["tip"] = "Köşe (çift taraflı)"
         if b["uzunluk"]:
             al["uzunluk"] = b["uzunluk"]
+        sinif = "FW"
+        if ref in alin or any(o.startswith("s") for o in b["olculer"]):
+            sinif = "BW"  # alın kaynağı: V / ½V sembolü veya s (dikiş kalınlığı) ölçüsü
+            al["tip"] = alin.get(ref, "Alın")
         if uclar:
-            k = dict(x=uclar[0].x, y=uclar[0].y, kaynak="kaynak sembolü (ok ucu)", guven=0.85, sinif="FW", alanlar=al)
+            k = dict(x=uclar[0].x, y=uclar[0].y, kaynak="kaynak sembolü (ok ucu)", guven=0.85, sinif=sinif, alanlar=al)
             if len(uclar) > 1:
                 k["ekuclar"] = [[u.x, u.y] for u in uclar[1:]]
             adaylar.append(k)
         else:
             sol, y, sag = ref
-            adaylar.append(dict(x=sol, y=y, kaynak="kaynak sembolü (ok bulunamadı)", guven=0.45, sinif="FW", alanlar=al))
+            adaylar.append(dict(x=sol, y=y, kaynak="kaynak sembolü (ok bulunamadı)", guven=0.45, sinif=sinif, alanlar=al))
     return adaylar

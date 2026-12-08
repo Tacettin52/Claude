@@ -96,6 +96,10 @@ def _hazirla(yol, tur, uc, adlar, ilerleme=None):
         satir = max((max(p["w"], p["h"]) for p in _boyutlar(yol)), default=1000) / 60
         numarala(kaynaklar, sb["onek"], sb["saha_onek"], basamak=sb.get("basamak", 0),
                  sayfa_basina=(tur == "celik"), satir=satir)
+    for k in kaynaklar:  # tipik kopyalara hangi sembollü kaynağın tekrarı olduğunu yaz
+        asil = k.pop("_asil", None)
+        if asil is not None and not k["alanlar"].get("aciklama"):
+            k["alanlar"]["aciklama"] = f"Tipik: {asil.get('no', '')} ile aynı birleşim (sembol yok)"
     return kaynaklar, bilgi, sayfa_bilgi
 
 

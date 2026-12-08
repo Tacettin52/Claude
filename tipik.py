@@ -1,0 +1,280 @@
+"""Tipik kaynakların kopyalarını bulma.
+
+Çizimde kaynak sembolü çoğu zaman yalnız bir yerde gösterilir ("tipik"); aynı parça aynı görünüşte
+simetrik olarak 2-4 kez tekrar eder (ör. çerçevenin dört köşesindeki kulaklar). İmalatçı gözüyle:
+aynı birleşim başka yerde de varsa orası da kaynaklanır.
+
+Yöntem: sembolün ok ucunun çevresindeki parça çizgileri (kalın çizgiler; ölçü ve yardımcı çizgiler
+değil) bir şablon olarak alınır. Aynı görünüşte bu şablonun öteleme, ayna ve 90° döndürme
+(8 simetri) ile tekrar ettiği yerler aranır. Şablon her yerde bulunabilecek kadar sıradansa
+(ör. düz bir kenar) kopya aranmaz.
+"""
+import math
+from collections import defaultdict
+
+# 2x2 dönüşümler: 4 döndürme x ayna
+DONUSUMLER = [
+    (1, 0, 0, 1), (0, -1, 1, 0), (-1, 0, 0, -1), (0, 1, -1, 0),
+    (-1, 0, 0, 1), (1, 0, 0, -1), (0, 1, 1, 0), (0, -1, -1, 0),
+]
+
+
+def _uygula(m, x, y):
+    return m[0] * x + m[1] * y, m[2] * x + m[3] * y
+
+
+class KalinIzgara:
+    """Kalın (parça kenarı) çizgileri için hızlı 'bu noktada çizgi var mı' sorgusu.
+    Çizgiler tol boyutlu hücrelere taranır; sorgu tek bir küme aramasıdır."""
+
+    def __init__(self, segler, hucre=6.0, tol=0.8):
+        self.h = hucre
+        self.segler = segler
+        self.g = defaultdict(list)
+        self.t = tol
+        self.dolu = set()
+        for i, (a, b) in enumerate(segler):
+            x0, x1 = sorted((a[0], b[0]))
+            y0, y1 = sorted((a[1], b[1]))
+            for cx in range(int(x0 // hucre), int(x1 // hucre) + 1):
+                for cy in range(int(y0 // hucre), int(y1 // hucre) + 1):
+                    self.g[(cx, cy)].append(i)
+            L = math.dist(a, b)
+            n = max(1, int(L / tol))
+            for k in range(n + 1):
+                x = a[0] + (b[0] - a[0]) * k / n
+                y = a[1] + (b[1] - a[1]) * k / n
+                cx, cy = int(x // tol), int(y // tol)
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        self.dolu.add((cx + dx, cy + dy))
+
+    def var(self, x, y, tol=None):
+        return (int(x // self.t), int(y // self.t)) in self.dolu
+
+
+class NoktaIzgara:
+    """Çizgi uç noktaları için tek aramalık 'burada uç var mı' sorgusu."""
+
+    def __init__(self, noktalar, tol):
+        self.tol = tol
+        self.dolu = set()
+        for p in noktalar:
+            cx, cy = int(p[0] // tol), int(p[1] // tol)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    self.dolu.add((cx + dx, cy + dy))
+
+    def var(self, x, y):
+        return (int(x // self.tol), int(y // self.tol)) in self.dolu
+
+
+def _nokta_dogru(x, y, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    L = dx * dx + dy * dy
+    if L < 1e-9:
+        return math.hypot(x - a[0], y - a[1])
+    t = max(0.0, min(1.0, ((x - a[0]) * dx + (y - a[1]) * dy) / L))
+    return math.hypot(x - a[0] - t * dx, y - a[1] - t * dy)
+
+
+def _kalin_esik(segmentler):
+    """Parça kenarı sayılacak çizgi kalınlığı: uzunlukça baskın kalın sınıfın ~%70'i."""
+    top = defaultdict(float)
+    for a, b, w in segmentler:
+        top[round(w or 0, 2)] += math.dist(a, b)
+    toplam = sum(top.values()) or 1
+    onemli = [w for w, L in top.items() if L / toplam > 0.15 and w > 0]
+    if len(onemli) < 2:
+        return None  # tek kalınlıkta çizilmiş: parça kenarını ayıramayız
+    return max(onemli) * 0.7
+
+
+def _gorunusler(segler, hucre):
+    """Kalın çizgileri birbirine yakınlığa göre gruplayıp görünüş (view) numarası verir."""
+    hucreler = {}
+    for a, b in segler:
+        L = math.dist(a, b)
+        n = max(1, int(L / (hucre * 0.5)))
+        for k in range(n + 1):
+            t = k / n
+            hucreler[(int((a[0] + t * (b[0] - a[0])) // hucre), int((a[1] + t * (b[1] - a[1])) // hucre))] = None
+    ata = {}
+    no = 0
+    for c in hucreler:
+        if c in ata:
+            continue
+        yigin = [c]
+        ata[c] = no
+        while yigin:
+            x, y = yigin.pop()
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    k = (x + dx, y + dy)
+                    if k in hucreler and k not in ata:
+                        ata[k] = no
+                        yigin.append(k)
+        no += 1
+    return ata
+
+
+def tipik_kopyalar(sv, kaynaklar, olcek):
+    """kaynaklar: bu sayfada sembolden bulunmuş kaynaklar. Kopya kaynak sözlüklerini döndürür."""
+    esik = _kalin_esik(sv.segmentler)
+    if esik is None:
+        return []
+    segler = [((a.x, a.y), (b.x, b.y)) for a, b, w in sv.segmentler
+              if (w or 0) >= esik and math.dist(a, b) > 0.3]
+    # çizim çerçevesi / başlık bloğu çizgileri çok uzundur; görünüşleri birbirine bağlamasın
+    segler = [s for s in segler if math.dist(*s) < olcek * 0.45]
+    if len(segler) < 20:
+        return []
+    tol = max(0.6, olcek / 2500)
+    iz = KalinIzgara(segler, tol=tol)
+    ghucre = olcek / 150
+    gor = _gorunusler(segler, ghucre)
+
+    def gorunus(x, y):
+        c = (int(x // ghucre), int(y // ghucre))
+        for dx in (0, -1, 1):
+            for dy in (0, -1, 1):
+                v = gor.get((c[0] + dx, c[1] + dy))
+                if v is not None:
+                    return v
+        return None
+
+    # görünüş -> o görünüşteki çizgi uç noktaları (aday dayanak noktaları)
+    uc_noktalari = defaultdict(list)
+    for a, b in segler:
+        for p in (a, b):
+            v = gorunus(*p)
+            if v is not None:
+                uc_noktalari[v].append(p)
+    for v in uc_noktalari:  # tekrar eden uçları ayıkla
+        uc_noktalari[v] = list({(round(x, 1), round(y, 1)) for x, y in uc_noktalari[v]})
+
+    uc_iz = NoktaIzgara([p for v in uc_noktalari for p in uc_noktalari[v]], tol=max(1.0, olcek / 1500))
+    R1, R2, R3 = olcek / 100, olcek / 70, olcek / 50   # A1 paftada ~24 / 34 / 48 pt
+    ESIK1, ESIK2, ESIK3 = 0.88, 0.80, 0.75  # 5 örnek haritada en iyi isabet/yanlış dengesi
+    var_olan = [(k["x"], k["y"]) for k in kaynaklar] + [tuple(u) for k in kaynaklar for u in k.get("ekuclar", [])]
+    yeni = []
+
+    def ornekle(T, R):
+        o = []
+        for i in _yakin_segler(iz, T, R):
+            a, b = segler[i]
+            n = max(1, int(math.dist(a, b) / 1.5))
+            for j in range(n + 1):
+                x = a[0] + (b[0] - a[0]) * j / n
+                y = a[1] + (b[1] - a[1]) * j / n
+                if math.hypot(x - T[0], y - T[1]) <= R:
+                    o.append((x - T[0], y - T[1]))
+        adim = max(1, len(o) // 12)
+        return o[::adim] + [p for j, p in enumerate(o) if j % adim]  # seyrek-önce sıra
+
+    for k in kaynaklar:
+        if not k.get("kaynak", "").startswith("kaynak sembolü (ok ucu)"):
+            continue
+        T = (k["x"], k["y"])
+        v = gorunus(*T)
+        if v is None:
+            continue
+        o1 = ornekle(T, R1)
+        if len(o1) < 25 or not _cok_yonlu(iz, segler, T, R1):
+            continue  # şablon boş ya da tek doğrultulu (düz kenar): her yere uyar
+        if _sabit_kaydirma_tutar(iz, o1, T, R1, tol):
+            continue
+        o2, o3 = ornekle(T, R2), ornekle(T, R3)
+        cevre = sorted((p for p in uc_noktalari[v] if math.hypot(p[0] - T[0], p[1] - T[1]) <= R1 * 0.7),
+                       key=lambda p: math.hypot(p[0] - T[0], p[1] - T[1]))
+        if not cevre:
+            continue
+        bulunan = []  # (T2, m, skor)
+        for m in DONUSUMLER:
+            d1 = [_uygula(m, x, y) for x, y in o1]
+            d2 = d3 = None
+            for A in cevre[:3]:  # birkaç dayanak noktası: biri kopyada eksik olabilir
+                Ad = _uygula(m, A[0] - T[0], A[1] - T[1])
+                dek = [_uygula(m, p[0] - A[0], p[1] - A[1]) for p in cevre[:4] if p != A][:2]
+                for E in uc_noktalari[v]:
+                    if not all(uc_iz.var(E[0] + e[0], E[1] + e[1]) for e in dek):
+                        continue
+                    T2 = (E[0] - Ad[0], E[1] - Ad[1])
+                    if math.hypot(T2[0] - T[0], T2[1] - T[1]) < olcek / 120:
+                        continue
+                    if any(math.hypot(T2[0] - b[0][0], T2[1] - b[0][1]) < 8 for b in bulunan):
+                        continue
+                    if not _eslesir(iz, d1, T2, tol, ESIK1):
+                        continue
+                    if d2 is None:
+                        d2 = [_uygula(m, x, y) for x, y in o2]
+                        d3 = [_uygula(m, x, y) for x, y in o3]
+                    if _eslesir(iz, d2, T2, tol, ESIK2) and _eslesir(iz, d3, T2, tol, ESIK3):
+                        bulunan.append((T2, m))
+        gruplar = []  # birbirine çok yakın kopyalar tek numara, çok oklu
+        for T2, m in bulunan:
+            if any(math.hypot(T2[0] - p[0], T2[1] - p[1]) < 12 for p in var_olan):
+                continue
+            if gorunus(*T2) != v:
+                continue
+            for g in gruplar:
+                if math.hypot(T2[0] - g["x"], T2[1] - g["y"]) < R2:
+                    g.setdefault("ekuclar", []).append([T2[0], T2[1]])
+                    break
+            else:
+                gruplar.append(dict(x=T2[0], y=T2[1], sinif=k.get("sinif", "FW"), guven=0.5, _asil=k,
+                                    kaynak="tipik kopya (aynı birleşim simetrik/tekrar ediyor)",
+                                    alanlar={a: b for a, b in k.get("alanlar", {}).items()
+                                             if a in ("tip", "olcu", "uzunluk")}))
+            var_olan.append(T2)
+        yeni += gruplar
+    return yeni
+
+
+def _yakin_segler(iz, T, R):
+    h = iz.h
+    s = set()
+    for cx in range(int((T[0] - R) // h), int((T[0] + R) // h) + 1):
+        for cy in range(int((T[1] - R) // h), int((T[1] + R) // h) + 1):
+            s.update(iz.g.get((cx, cy), ()))
+    return [i for i in s if _nokta_dogru(T[0], T[1], *iz.segler[i]) <= R]
+
+
+def _cok_yonlu(iz, segler, T, R):
+    acilar = set()
+    for i in _yakin_segler(iz, T, R):
+        a, b = segler[i]
+        if math.dist(a, b) < R * 0.1:
+            continue
+        acilar.add(round(math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 180 / 15) % 12)
+    return len(acilar) >= 2
+
+
+def _eslesir(iz, ornek, T2, tol, oran=0.92):
+    izin = int(len(ornek) * (1 - oran))
+    kacan = 0
+    t = iz.t
+    dolu = iz.dolu
+    tx, ty = T2
+    # hızlı ön eleme: seyrek ilk 16 noktada 3'ten fazla kaçırma varsa gerçek kopya değildir
+    on = 0
+    for x, y in ornek[:16]:
+        if (int((tx + x) // t), int((ty + y) // t)) not in dolu:
+            on += 1
+            if on > 3:
+                return False
+    for x, y in ornek:  # örnekler seyrek-önce sıralıdır: uyuşmayan aday hızla elenir
+        if (int((tx + x) // t), int((ty + y) // t)) not in dolu:
+            kacan += 1
+            if kacan > izin:
+                return False
+    return True
+
+
+def _sabit_kaydirma_tutar(iz, ornek, T, R, tol):
+    for ang in range(0, 360, 45):
+        d = R * 0.35
+        T2 = (T[0] + d * math.cos(math.radians(ang)), T[1] + d * math.sin(math.radians(ang)))
+        if _eslesir(iz, ornek, T2, tol, 0.95):
+            return True
+    return False
