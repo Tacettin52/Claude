@@ -67,6 +67,29 @@ class SembolIzleyici:
                         pts += [it[1] * sv.page.rotation_matrix, it[2] * sv.page.rotation_matrix]
                 if pts:
                     self.ok_baslari.append((r, pts))
+        # Poz balonları (içinde numara olan daire) ve onlardan çıkan işaret çizgileri: bunlar parça
+        # gösterir, kaynak oku değildir. Bu çizgiler ok izlemede kullanılmaz, uç balona düşemez.
+        self.balonlar = []
+        mat = sv.page.rotation_matrix
+        sayilar = [((k[0] + k[2]) / 2, (k[1] + k[3]) / 2) for k in sv.kelimeler if re.fullmatch(r"\d{1,3}[a-zA-Z]?", k[4])]
+        for path in sv.page_cizimler:
+            its = path["items"]
+            if len(its) == 4 and all(i[0] == "c" for i in its):
+                r = pymupdf.Rect(path["rect"]) * mat
+                if 8 < r.width < self.olcek / 40 and abs(r.width - r.height) < 1.5:
+                    m = ((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
+                    if any(abs(x - m[0]) < r.width * 0.3 and abs(y - m[1]) < r.height * 0.3 for x, y in sayilar):
+                        self.balonlar.append((m, r.width / 2))
+        self.balon_cizgisi = set()
+        self.balon_reddi = set()
+        for m, yr in self.balonlar:
+            for j in self.iz.yakin(m[0], m[1], yr + 2):
+                a, b, _ = self.seg[j]
+                if min(abs(math.dist(a, m) - yr), abs(math.dist(b, m) - yr)) < 1.5 and max(math.dist(a, m), math.dist(b, m)) > yr * 1.3:
+                    self.balon_cizgisi.add(j)
+
+    def balonda(self, p, pay=3.0):
+        return any(math.dist(p, m) <= yr + pay for m, yr in self.balonlar)
 
     # ---------------------------------------------------------- referans çizgisi
     def referans_bul(self, x0, y0, x1, y1):
@@ -123,14 +146,39 @@ class SembolIzleyici:
         for ex in (sol, sag):
             e = pymupdf.Point(ex, y)
             tol = max(2.0, h * 0.45)  # uçta küçük daire (çevresel kaynak) olabilir
+            adaylar = []
             for i in self.iz.yakin(e.x, e.y, tol + 1):
                 s = self.seg[i]
+                if i in self.balon_cizgisi:
+                    if min(math.dist(s[0], e), math.dist(s[1], e)) <= tol:
+                        self.balon_reddi.add(ref)  # bu çizgi bir poz balonuna gidiyor
+                    continue
                 if _yatay(s, 0.5) or s[2] > ref_w * 1.3 + 0.05:
                     continue  # ok çizgisi ince olur; kalın parça kenarları değil
                 for a, b in ((s[0], s[1]), (s[1], s[0])):
                     if math.dist(a, e) <= tol and _uzun(s) > h * 1.6:
-                        uc = self._zincir(a, b, h, s[2])
-                        uclar.append((uc, _uzun(s)))
+                        adaylar.append((i, a, b))
+            # Kuyruk (çatal): çizginin dışına doğru, biri yukarı biri aşağı açılan iki kısa eşit çizgi.
+            # Not / işlem bilgisini taşır; ok değildir.
+            disari = 1 if ex == sag else -1
+            kuyruk = set()
+            for i1, a1, b1 in adaylar:
+                for i2, a2, b2 in adaylar:
+                    if i1 >= i2:
+                        continue
+                    L1, L2 = math.dist(a1, b1), math.dist(a2, b2)
+                    if (max(L1, L2) < h * 4 and abs(L1 - L2) < max(L1, L2) * 0.25
+                            and (b1.x - e.x) * disari > 0 and (b2.x - e.x) * disari > 0
+                            and (b1.y - e.y) * (b2.y - e.y) < 0):
+                        kuyruk |= {i1, i2}
+            for i, a, b in adaylar:
+                if i in kuyruk:
+                    continue
+                uc = self._zincir(a, b, h, self.seg[i][2])
+                if self.balonda(uc):
+                    self.balon_reddi.add(ref)
+                    continue  # uç bir poz balonunda: bu bir parça işaret çizgisi
+                uclar.append((uc, math.dist(a, b)))
         # aynı uçları tekilleştir
         sonuc = []
         for u, _ in sorted(uclar, key=lambda x: -x[1]):
@@ -145,7 +193,7 @@ class SembolIzleyici:
                 s = self.seg[i]
                 for p, q in ((s[0], s[1]), (s[1], s[0])):
                     if (math.dist(p, b) <= 0.6 and math.dist(q, a) > 0.6 and _uzun(s) > h * 1.2
-                            and abs(s[2] - w) < 0.05):
+                            and abs(s[2] - w) < 0.05 and i not in self.balon_cizgisi):
                         # ok başı kenar çizgilerini (kısa) atla
                         v1 = (b.x - a.x, b.y - a.y)
                         v2 = (q.x - p.x, q.y - p.y)
@@ -333,6 +381,8 @@ def makine_tespit(sv):
                 if len(c) > 1:
                     k["ekuclar"] = [[u.x, u.y] for u in c[1:]]
                 adaylar.append(k)
+        elif ref in iz.balon_reddi:
+            continue  # tek "oku" bir poz balonuna gidiyor: kaynak sembolü değil
         else:
             sol, y, sag = ref
             adaylar.append(dict(x=sol, y=y, kaynak="kaynak sembolü (ok bulunamadı)", guven=0.45, sinif=sinif, alanlar=al))

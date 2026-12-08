@@ -605,6 +605,27 @@ def tespit_et(pdf_yolu, tur, uc_noktalari=True, dosya_adlari=None, ilerleme=None
 TIPIK_KOPYA = True
 
 
+def _kesitte_birlestir(sv, kaynaklar):
+    """Bir sembolün uzak okları normalde ayrı birleşimlerdir (ör. iki ayrı nervür). Ama kesit
+    görünüşünde üstte ve altta görünen iki uç, parçayı çevreleyen aynı dikiştir: tek numara."""
+    from tipik import kesit_gorunusleri
+    gorunus, kesitler = kesit_gorunusleri(sv, max(sv.rect.width, sv.rect.height))
+    if not kesitler:
+        return kaynaklar
+    sonuc, grup = [], {}
+    for k in kaynaklar:
+        s = k.get("_sembol")
+        v = gorunus(k["x"], k["y"]) if s is not None else None
+        if s is not None and v in kesitler:
+            ilk = grup.get((s, v))
+            if ilk is not None:
+                ilk.setdefault("ekuclar", []).extend([[k["x"], k["y"]]] + k.get("ekuclar", []))
+                continue
+            grup[(s, v)] = k
+        sonuc.append(k)
+    return sonuc
+
+
 def _pozlari_bul(sv, kaynaklar, sb):
     """Balon oklarından, olmazsa parça kalınlık/boy ölçüsünün BOM ile eşleşmesinden poz önerir."""
     if sb["balonlar"]:
@@ -682,6 +703,7 @@ def _sayfa_tespit(page, i, tur, uc_noktalari, sb, bommod, etiketleri_yerlestir):
                 if all(math.hypot(a["x"] - b["x"], a["y"] - b["y"]) > esik for b in temiz):
                     temiz.append(a)
             if tur == "celik":
+                temiz = _kesitte_birlestir(sv, temiz)
                 _pozlari_bul(sv, temiz, sb)
             if tur == "celik" and TIPIK_KOPYA:
                 from tipik import tipik_kopyalar

@@ -286,7 +286,48 @@ def _kesit_gorunusleri(sv, gor, h):
                     en, en_d = v, d
         if en is not None:
             sonuc.add(en)
+    # taralı (kesit) görünüşler: aynı eğimde çok sayıda ince paralel çizgi
+    esik = _kalin_esik(sv.segmentler) or 99.0
+    taramalar = {}
+    for a, b, w in sv.segmentler:
+        if (w or 0) >= esik:
+            continue
+        dx, dy = b.x - a.x, b.y - a.y
+        L = math.hypot(dx, dy)
+        if L < 2 or L > h * 25:
+            continue
+        aci = math.degrees(math.atan2(dy, dx)) % 180
+        if not (25 <= aci <= 65 or 115 <= aci <= 155):
+            continue
+        for p in (a, b):
+            c = (int(p.x // h), int(p.y // h))
+            v = None
+            for ddx in (0, -1, 1):
+                for ddy in (0, -1, 1):
+                    v = gor.get((c[0] + ddx, c[1] + ddy))
+                    if v is not None:
+                        break
+                if v is not None:
+                    break
+            if v is not None:
+                taramalar.setdefault(v, {}).setdefault(round(aci / 3), 0)
+                taramalar[v][round(aci / 3)] += 1
+                break
+    for v, acilar in taramalar.items():
+        if max(acilar.values()) >= 10:
+            sonuc.add(v)
     return sonuc
+
+
+def kesit_gorunusleri(sv, olcek):
+    """(gorunus işlevi, kesit görünüş numaraları) — kesit/taralı görünüşleri bulur."""
+    gh = gorunus_haritasi(sv, olcek)
+    if not gh:
+        return None, set()
+    segler, gorunus, kutular = gh
+    h = olcek / 150
+    gor = _gorunusler(segler, h)
+    return gorunus, _kesit_gorunusleri(sv, gor, h)
 
 
 def _yakin_segler(iz, T, R):
