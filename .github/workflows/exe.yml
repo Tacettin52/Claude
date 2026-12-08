@@ -29,6 +29,22 @@ jobs:
       - name: EXE olustur
         run: pyinstaller --noconfirm --clean KaynakHaritasi.spec
 
+      - name: EXE'yi Windows'ta calistirip dene
+        shell: pwsh
+        run: |
+          $env:PORT = "5080"
+          $p = Start-Process -FilePath dist\KaynakHaritasi.exe -ArgumentList "--tarayici-acma" -PassThru
+          $tamam = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 2
+            try { $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5080/ ; if ($r.StatusCode -eq 200) { $tamam = $true; break } } catch {}
+          }
+          if (-not $tamam) { Stop-Process -Id $p.Id -Force; throw "EXE acilmadi" }
+          $sonuc = curl.exe -s -F "pdf=@ornekler/ornek_celik.pdf" -F "tur=celik" http://127.0.0.1:5080/api/yukle | ConvertFrom-Json
+          Stop-Process -Id $p.Id -Force
+          Write-Host "EXE calisti; ornek celik ciziminde $($sonuc.kaynaklar.Count) kaynak bulundu"
+          if ($sonuc.kaynaklar.Count -lt 4) { throw "Beklenen kaynak sayisi bulunamadi" }
+
       - name: Artifact olarak yukle
         uses: actions/upload-artifact@v4
         with:
