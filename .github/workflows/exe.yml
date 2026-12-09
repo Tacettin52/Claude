@@ -3,6 +3,9 @@ name: Windows EXE
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "PdfIsimlendirici/**"
+      - ".github/workflows/pdf-isimlendirici.yml"
   workflow_dispatch:
 
 permissions:

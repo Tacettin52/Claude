@@ -1,0 +1,89 @@
+name: PDF Isimlendirici EXE
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "PdfIsimlendirici/**"
+      - ".github/workflows/pdf-isimlendirici.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: PdfIsimlendirici
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Kutuphaneleri kur
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Turkce OCR dil paketini kur (derleme makinesinde deneme icin)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Get-WindowsCapability -Online | Where-Object Name -like 'Language.OCR*' | Format-Table Name, State
+          Add-WindowsCapability -Online -Name "Language.OCR~~~tr-TR~0.0.1.0"
+
+      - name: Motor testi
+        run: python test_motor.py
+
+      - name: OCR testi (Python)
+        shell: pwsh
+        run: |
+          python app.py --oztest oztest_py.txt
+          $kod = $LASTEXITCODE
+          Get-Content oztest_py.txt
+          if ($kod -ne 0) { throw "OCR testi basarisiz" }
+
+      - name: EXE olustur
+        run: pyinstaller --noconfirm --clean PdfIsimlendirici.spec
+
+      - name: EXE OCR testi
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\PdfIsimlendirici.exe -ArgumentList "--oztest", "$PWD\oztest_exe.txt" -PassThru -Wait
+          Get-Content oztest_exe.txt
+          if ($p.ExitCode -ne 0) { throw "EXE OCR testi basarisiz (kod $($p.ExitCode))" }
+
+      - name: EXE pencereli deneme (onizle + kopyala)
+        shell: pwsh
+        run: |
+          python ci_hazirla.py "$env:RUNNER_TEMP\deneme"
+          $d = "$env:RUNNER_TEMP\deneme"
+          $p = Start-Process -FilePath dist\PdfIsimlendirici.exe -ArgumentList "--otomatik", "$d\pdf", "$d\cikti", "$d\kural.txt", "$d\sonuc.json" -PassThru
+          if (-not $p.WaitForExit(180000)) { Stop-Process -Id $p.Id -Force; throw "Program zamaninda bitmedi" }
+          Get-Content "$d\sonuc.json"
+          Get-ChildItem "$d\cikti" | Format-Table Name, Length
+          $bek = @("FAT_ABC2024000000123_2024-03-05.pdf", "IRS_IRS-778_2025-02-14.pdf", "IRS_TRS-4521_2025-11-21.pdf")
+          foreach ($b in $bek) { if (-not (Test-Path "$d\cikti\$b")) { throw "Beklenen dosya yok: $b" } }
+          Write-Host "Pencereli deneme tamam: 3 dosya dogru adla kopyalandi (biri taranmis, OCR ile)"
+
+      - name: Artifact olarak yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: PdfIsimlendirici
+          path: PdfIsimlendirici/dist/PdfIsimlendirici.exe
+
+      - name: Release olarak yayinla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pdf-isimlendirici-${{ github.run_number }}
+          name: PDF Isimlendirici - surum ${{ github.run_number }}
+          body: |
+            Indir: **PdfIsimlendirici.exe** (asagida, Assets). Kurulum gerekmez; cift tiklayin.
+            Degisiklik: ${{ github.event.head_commit.message }}
+          files: PdfIsimlendirici/dist/PdfIsimlendirici.exe
+          make_latest: false
