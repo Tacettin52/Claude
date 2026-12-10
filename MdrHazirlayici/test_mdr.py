@@ -98,5 +98,55 @@ with tempfile.TemporaryDirectory() as k:
         esit("birleşik sayfa sayısı", doc.page_count, 3)
         esit("düzenlenebilir alan", any(w.field_value == "0,628 MPa" for w in doc[0].widgets()), True)
 
+# ---- tüm formlar (Appendix W): her form oluşmalı, ana bilgiler doğru yerde olmalı
+import form_katalog  # noqa: E402
+
+esit("form sayısı", sorted(form_katalog.FORMLAR), sorted(["U-1", "U-1A", "U-1B", "U-1P", "U-2", "U-2A", "U-3",
+                                                         "U-3A", "U-3P", "U-4", "U-5", "U-5B"]))
+esit("kapasite (hesap raporu)", p.get("kapasite"), "4.360 m³")
+p.set("um_yetki_no", "UM-77", "ayar")
+p.set("cizim_hazirlayan", "TASARIM LTD.", "elle")
+REV = {"U-1": ["07/21", "07/21", "07/25"], "U-1A": ["07/21", "07/25"], "U-1P": ["07/21", "07/25"],
+       "U-2": ["07/21", "07/21", "07/25"], "U-2A": ["07/21", "07/25"], "U-4": ["07/19"], "U-5": ["07/19"],
+       "U-5B": ["07/25"], "U-1B": ["07/21"]}
+BEKLENEN = {
+    "U-1": ["SA-516 Gr. 70", "0.628 MPa", "NPS 2 (DN 50)", "UW-16.1(d)", "Type 1", "-18 °C", "Welded to shell",
+            "See attached Form U-4", "2025 Edition"],
+    "U-2": ["SA-516 Gr. 70", "TASARIM LTD.", "0.988 MPa (Hydro)"],
+    "U-2A": ["SA-516 Gr. 70", "TASARIM LTD.", "Tank"],
+    "U-3": ["4.360 m³", "UM-77", "SA-516 Gr. 70"],
+    "U-3A": ["4.360 m³", "UM-77"],
+    "U-3P": ["4.360 m³", "UM-77"],
+    "U-1P": ["0.628 MPa", "NPS 2 (DN 50)"],
+    "U-1B": ["4671-01-01"], "U-5": ["4671-01-01"], "U-5B": ["4671-01-01"], "U-4": ["UG-46(f)(3)"],
+}
+with tempfile.TemporaryDirectory() as k:
+    import re as _re
+    for f in form_katalog.FORMLAR:
+        try:
+            d = formlar.Doldurucu(p, ".", f)
+            dosyalar = d.yaz(os.path.join(k, f))
+        except Exception as e:  # noqa: BLE001
+            esit(f"{f} oluştu", repr(e), "")
+            continue
+        with pymupdf.open(dosyalar[0]) as doc:
+            metin = "".join(pg.get_text() for pg in doc)
+            rev = [(_re.findall(r"\((\d\d/\d\d)\)", pg.get_text()) or ["?"])[-1] for pg in doc]
+            sayfa = doc.page_count
+            widget = sum(1 for pg in doc for _ in pg.widgets())
+        esit(f"{f} sayfa", sayfa, form_katalog.katalog(f).sayfa_sayisi)
+        esit(f"{f} düz (alan kalmadı)", widget, 0)
+        if f in REV:
+            esit(f"{f} revizyon", rev, REV[f])
+        for aranan in ["4671-01-01"] + BEKLENEN.get(f, []):
+            esit(f"{f} içinde '{aranan}'", aranan in metin, True)
+    # elle değer: Form alanları sekmesinden yazılan değer formda görünmeli
+    alan = next(a.ad for a in form_katalog.katalog("U-1").alanlar if "jacket closure" in a.etiket.lower())
+    p.bilgiler.setdefault("elle_alanlar", {})["U-1"] = {alan: "ELLE-DEGER"}
+    d = formlar.Doldurucu(p, ".", "U-1")
+    with pymupdf.open(d.yaz(os.path.join(k, "elle"))[0]) as doc:
+        esit("U-1 elle değer", "ELLE-DEGER" in doc[0].get_text(), True)
+    p.bilgiler["elle_alanlar"] = {}
+
 print("\nSONUÇ:", "BAŞARILI" if not hata else f"{hata} HATA")
 sys.exit(1 if hata else 0)

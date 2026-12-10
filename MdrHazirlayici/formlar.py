@@ -1,4 +1,7 @@
-"""Form U-1A (2 sayfa) ve Form U-4 şablonlarını doldurur.
+"""ASME BPVC VIII-1 Manufacturer's Data Report formlarını (U-1 ... U-5B) doldurur.
+
+Şablonlar ASME'nin yayımladığı resmî doldurulabilir formlardır (sablonlar/resmi). U-1A için
+alanlar elle eşlenmiştir; diğer formlarda form_esleme.py alanları yerleşimden tanıyarak eşler.
 
 Metin alana sığmazsa (W-1(d)) alana "See U-4" yazılır ve bilgi U-4'e ilgili satır numarasıyla
 taşınır. Varsayılan çıktı "düz" PDF'tir: yazılar gömülü yazı tipiyle sayfaya işlenir (Türkçe
@@ -12,6 +15,7 @@ import sys
 import pymupdf
 
 import asme
+import form_katalog
 import kurallar
 from model import Proje
 
@@ -77,18 +81,25 @@ def _satirla(olc: Olcer, metin: str, genislik: float, punto: float) -> list[str]
 class Doldurucu:
     """Bir proje için U-1A ve U-4 değerlerini hazırlar ve PDF'e yazar."""
 
-    def __init__(self, p: Proje, ayirici: str = "."):
+    def __init__(self, p: Proje, ayirici: str = ".", form: str = "U-1A"):
+        if form not in form_katalog.FORMLAR:
+            raise ValueError(f"Bilinmeyen form: {form}")
         self.p = p
         self.ayirici = ayirici
+        self.form = form
         self.olc = Olcer()
         self.u4: list[list[str]] = []           # [madde, metin]
-        self.u1a: dict[str, str] = {}           # alan adı -> metin
+        self.u1a: dict[str, str] = {}           # alan adı -> metin (seçilen formun alanları)
+        self._remarks_alanlari: list[str] = []
         self._rect: dict[str, tuple[pymupdf.Rect, float]] = {}
-        d = pymupdf.open(kaynak_yolu("sablonlar", "U-1A.pdf"))
-        for sayfa in d:
-            for w in sayfa.widgets():
-                self._rect[w.field_name] = (pymupdf.Rect(w.rect), w.text_fontsize or 8)
-        d.close()
+        with pymupdf.open(form_katalog.form_yolu(form)) as d:
+            for sayfa in d:
+                for w in sayfa.widgets():
+                    self._rect[w.field_name] = (pymupdf.Rect(w.rect), w.text_fontsize or 8)
+
+    @property
+    def degerler(self) -> dict[str, str]:
+        return self.u1a
 
     # ------------------------------------------------------------ yardımcılar
     def _v(self, an: str, bos: str = "-") -> str:
@@ -108,11 +119,35 @@ class Doldurucu:
             self.u1a[alan] = tasma
             self.u4.append([madde, f"{etiket}: {metin}" if etiket else metin])
 
-    # ------------------------------------------------------------ U-1A değerleri
+    # ------------------------------------------------------------ form seçimi
     def hazirla(self):
-        p, v, koy = self.p, self._v, self.koy
         self.u4 = []
         self.u1a = {}
+        self._remarks_alanlari = []
+        if self.form == "U-1A":
+            self._hazirla_u1a()
+        elif self.form == "U-4":
+            notlar = kurallar.otomatik_notlar(self.p) + [list(x) for x in self.p.notlar if any(x)]
+            for m, t in notlar:
+                if [m, t] not in self.u4:
+                    self.u4.append([m, asme.ondalik(t, self.ayirici) if m != "Line 4" else t])
+        else:
+            import form_esleme
+            form_esleme.Esleyici(self, self.form).doldur()
+            if self._remarks_alanlari:
+                self.u1a[self._remarks_alanlari[0]] = "See attached Form U-4" if self.u4 else "None"
+        for alan, metin in self.elle().items():
+            if alan in self._rect:
+                self.u1a[alan] = metin
+        return self
+
+    def elle(self, form: str | None = None) -> dict[str, str]:
+        """Programdaki 'Form alanları' sekmesinde elle yazılan değerler (alan adı -> metin)."""
+        return dict(self.p.bilgiler.get("elle_alanlar", {}).get(form or self.form, {}))
+
+    # ------------------------------------------------------------ U-1A değerleri
+    def _hazirla_u1a(self):
+        p, v, koy = self.p, self._v, self.koy
         # Satır 1-3
         ad, adres = p.get("imalatci"), p.get("imalatci_adres")
         if self.sigar("Name and address of Manufacturer", f"{ad}, {adres}"):
@@ -219,7 +254,6 @@ class Doldurucu:
         koy("of_3", v("ai_firma_yer"), "Certificate")
         if p.get("ai_komisyon"):
             koy("Commissions", p.get("ai_komisyon"), "Certificate")
-        return self
 
     def _flanslar(self, satirlar, alan_sablonlari, adet, madde, etiket, ilk_sutun_yer):
         from model import FLANS_SUTUNLARI
@@ -311,15 +345,20 @@ class Doldurucu:
     def yaz(self, klasor: str, duzenlenebilir: bool = False, birlestir: bool = False) -> list[str]:
         self.hazirla()
         seri = (self.p.get("seri_no") or "MDR").replace("/", "-").replace("\\", "-")
-        u1a = pymupdf.open(kaynak_yolu("sablonlar", "U-1A.pdf"))
-        self._sayfalara_yaz(u1a, self.u1a, duzenlenebilir)
-        self._test_tipini_isaretle(u1a[0])
+        ana = None
+        if self.form != "U-4":
+            ana = pymupdf.open(form_katalog.form_yolu(self.form))
+            self._sayfalara_yaz(ana, self.u1a, duzenlenebilir)
+            for sayfa in ana:
+                self._test_tipini_isaretle(sayfa)
         u4ler = []
         satirlar = self.u4_satirlari()
-        sayfa_sayisi = max(1, -(-len(satirlar) // U4_SATIR))
+        sayfa_sayisi = max(1, -(-len(satirlar) // U4_SATIR)) if (satirlar or self.form == "U-4") else 0
+        elle_u4 = self.elle("U-4")
         for k in range(sayfa_sayisi):
-            d = pymupdf.open(kaynak_yolu("sablonlar", "U-4.pdf"))
+            d = pymupdf.open(form_katalog.form_yolu("U-4"))
             deg = self._u4_ust()
+            deg.update(elle_u4)
             for i, (m, t) in enumerate(satirlar[k * U4_SATIR:(k + 1) * U4_SATIR], start=1):
                 deg[f"Item Number {i}"] = m
                 deg[f"Remarks {i}"] = t
@@ -331,32 +370,37 @@ class Doldurucu:
             u4ler.append(d)
         os.makedirs(klasor, exist_ok=True)
         cikti = []
-        if birlestir:
+        if ana is None:          # yalnız U-4
+            ana = u4ler.pop(0)
+        if birlestir and u4ler:
             for d in u4ler:
-                u1a.insert_pdf(d)
-            yol = os.path.join(klasor, f"MDR_{seri}_U-1A_U-4.pdf")
-            u1a.save(yol, garbage=3, deflate=True)
+                ana.insert_pdf(d)
+            yol = os.path.join(klasor, f"MDR_{seri}_{self.form}_U-4.pdf")
+            ana.save(yol, garbage=3, deflate=True)
             cikti.append(yol)
+            u4ler = []
         else:
-            yol = os.path.join(klasor, f"MDR_{seri}_U-1A.pdf")
-            u1a.save(yol, garbage=3, deflate=True)
+            ek = "_1" if self.form == "U-4" and u4ler else ""
+            yol = os.path.join(klasor, f"MDR_{seri}_{self.form}{ek}.pdf")
+            ana.save(yol, garbage=3, deflate=True)
             cikti.append(yol)
-            for k, d in enumerate(u4ler, start=1):
-                ek = f"_{k}" if len(u4ler) > 1 else ""
+            bas = 2 if self.form == "U-4" else 1
+            for k, d in enumerate(u4ler, start=bas):
+                ek = f"_{k}" if len(u4ler) > 1 or self.form == "U-4" else ""
                 yol = os.path.join(klasor, f"MDR_{seri}_U-4{ek}.pdf")
                 d.save(yol, garbage=3, deflate=True)
                 cikti.append(yol)
         return cikti
 
     def _test_tipini_isaretle(self, sayfa):
-        """Satır 9: uygulanmayan test tiplerinin (Hydro./pneu./comb.) üstünü çizer."""
+        """Test basıncı satırı: uygulanmayan test tiplerinin (Hydro./pneu./comb.) üstünü çizer."""
         tip = (self.p.get("test_tipi") or "Hydro").lower()
         secili = "comb" if tip.startswith("comb") else "pneu" if tip.startswith("pneu") else "hydro"
-        for kelime, ad in (("Hydro.", "hydro"), ("pneu.", "pneu"), ("comb.", "comb")):
-            if ad == secili:
-                continue
-            for r in sayfa.search_for(kelime):
-                if r.y0 > 450 and r.y1 < 500:
+        for h in sayfa.search_for("Hydro., pneu., or comb."):
+            for kelime, ad in (("Hydro.", "hydro"), ("pneu.", "pneu"), ("comb.", "comb")):
+                if ad == secili:
+                    continue
+                for r in sayfa.search_for(kelime, clip=h + (-1, -1, 1, 1)):
                     y = (r.y0 + r.y1) / 2 + 0.5
                     sayfa.draw_line((r.x0, y), (r.x1 - 1.5, y), color=(0, 0, 0), width=0.7)
 

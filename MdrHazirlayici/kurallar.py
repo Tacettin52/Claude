@@ -119,7 +119,7 @@ def nozul_gruplari(p: Proje) -> list[dict]:
                 break
         else:
             gruplar.append({"anahtar": anahtar, "isaretler": [n.isaret], "adet": _adet(n),
-                            "amaclar": [n.amac] if n.amac else [], "boyut": boyut, "tip": nozul_tipi(n),
+                            "amaclar": [n.amac] if n.amac else [], "boyut": boyut, "tip": nozul_tipi(n), "sinif": n.sinif,
                             "nozul_malz": n.nozul_malz, "flans_malz": n.flans_malz, "kalinlik": n.kalinlik,
                             "ca": n.ca, "takviye": n.takviye, "baglanti_nozul": n.baglanti_nozul,
                             "baglanti_flans": n.baglanti_flans, "yer": n.yer if n.muayene else "",

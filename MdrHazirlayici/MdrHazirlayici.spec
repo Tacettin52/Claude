@@ -1,8 +1,7 @@
 # PyInstaller ayar dosyası:  pyinstaller MdrHazirlayici.spec
 datas = [
     ("ikon.ico", "."),
-    ("sablonlar/U-1A.pdf", "sablonlar"),
-    ("sablonlar/U-4.pdf", "sablonlar"),
+    ("sablonlar/resmi/*.pdf", "sablonlar/resmi"),
     ("sablonlar/LiberationSans-Regular.ttf", "sablonlar"),
     ("sablonlar/LiberationSans-LISANS.txt", "sablonlar"),
 ]
@@ -10,7 +9,7 @@ datas = [
 a = Analysis(
     ["app.py"],
     datas=datas,
-    hiddenimports=["asme", "cikar", "formlar", "kurallar", "model", "pdfmetin"],
+    hiddenimports=["asme", "cikar", "form_esleme", "form_katalog", "formlar", "kurallar", "model", "pdfmetin"],
     excludes=["matplotlib", "numpy", "PIL"],
 )
 pyz = PYZ(a.pure)

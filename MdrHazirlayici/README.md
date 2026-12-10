@@ -1,8 +1,19 @@
-# MDR Hazırlayıcı (ASME BPVC VIII-1 2025 · Form U-1A / U-4)
+# MDR Hazırlayıcı (ASME BPVC VIII-1 2025 · tüm Data Report formları)
 
 Basınçlı kabın **çizimlerini** ve **dayanım hesabını** (PDF) verirsiniz; program ASME Section VIII Division 1
-(2025) Nonmandatory Appendix W'ye göre **Form U-1A** (Manufacturer's Data Report, 2 sayfa) ve
-**Form U-4** (ek sayfa) PDF'lerini hazırlar.
+(2025) Nonmandatory Appendix W'ye göre seçtiğiniz **Manufacturer's Data Report** formunu ve gerekirse
+**Form U-4** (ek sayfa) PDF'ini hazırlar.
+
+| Form | Kullanım |
+|---|---|
+| U-1 | Tam form: çok hazneli, ceketli kaplar, eşanjörler |
+| U-1A | Tek hazneli kaplar (alternatif form) |
+| U-1B | Grafit basınçlı ekipman ek raporu |
+| U-1P | Plakalı eşanjörler |
+| U-2 / U-2A | Kısmi data raporu (başka imalatçı için kap parçası) |
+| U-3 / U-3A / U-3P | "UM" damgalı kaplar için uygunluk sertifikası |
+| U-4 | Ek sayfa (Supplementary Sheet) |
+| U-5 / U-5B | Gövde-boru eşanjör (ve grafit) ek sayfası |
 
 **İndir:** [Releases](https://github.com/Tacettin52/Claude/releases) sayfasında **MDR Hazirlayici** sürümünü açın, Assets bölümünden
 `MdrHazirlayici.exe` dosyasını alın. Kurulum gerekmez.
@@ -15,15 +26,23 @@ Basınçlı kabın **çizimlerini** ve **dayanım hesabını** (PDF) verirsiniz;
    `çizim: dosya s.N` (öncelikli), `hesap: dosya s.N`, `kural: …` (ASME kuralıyla türetildi), `ayar` (firma bilgisi), `elle`.
    Turuncu: çizim ile hesap farklı. Kırmızı: zorunlu alan boş.
 4. **Kontroller (ASME)** sekmesindeki hata ve uyarılara bakın.
-5. **MDR PDF oluştur**.
+5. Alttaki **Form** listesinden formu seçin. **Form alanları** sekmesi seçilen formun tüm alanlarını otomatik değerleriyle
+   listeler; boş kalanları ya da değiştirmek istediklerinizi çift tıklayıp elle yazın (proje dosyasıyla kaydedilir).
+6. **MDR PDF oluştur**.
 
 Firma bilgilerini (ad, adres, "U" yetki belgesi no ve bitiş tarihi, müfettiş firması) **Firma** sekmesinde bir kez yazıp
 **Varsayılan olarak kaydet** deyin; sonraki projelere otomatik gelir.
 
 ## Standarda uyum
 
-- Şablonlar ASME BPVC VIII-1 2025'teki formlardır: U-1A 1. sayfa (07/21), **2. sayfa (07/25)** (2025 baskısında güncellenen
-  müfettiş beyanı metni), U-4 (07/19).
+- Şablonlar ASME'nin [Data Report Forms](https://www.asme.org/codes-standards/publications-information/asme-data-report-forms)
+  sayfasında yayımladığı resmî doldurulabilir formlardır (`sablonlar/resmi`). Sayfa revizyonları 2025 baskısıyla aynıdır
+  (ör. U-1A 1. sayfa 07/21, **2. sayfa 07/25**, U-4 07/19). Not: ASME'nin U-3 dosyasında sertifika ayrı (3.) sayfadadır;
+  kod kitabında 2. sayfanın altındadır.
+- U-1A alanları elle eşlenmiştir. Diğer formlarda alanlar formdaki yerleşimden (madde numarası, etiket, alt açıklama,
+  tablo sütunu) tanınarak eşlenir (`form_katalog.py`, `form_esleme.py`). Tek cidarlı kapta uygulanmayan maddeler
+  (ceket, boru aynası, U-1/U-2/U-3'teki iç hazne maddeleri 14–18) `N/A` yazılır. Plakalı eşanjör ve grafit ekipmana
+  özgü bilgiler çizimden okunmaz; bunlar Form alanları sekmesinden girilir.
 - Alanlar Table W-3 talimatlarına göre doldurulur, örneğin:
   - (20) malzeme ASME gösterimiyle: `SA-516 Gr. 70`, `SA-105N`, `SA-106 Gr. B`
   - (23)/(25) dikiş tipi Table UW-12'ye göre `Type 1` …; E ve RT derecesinden türetilir ve karşılaştırılır
@@ -55,7 +74,7 @@ Firma bilgilerini (ad, adres, "U" yetki belgesi no ve bitiş tarihi, müfettiş 
 - **Düz PDF** (varsayılan): yazılar gömülü yazı tipiyle işlenir; Türkçe harfler her görüntüleyicide doğru görünür.
 - **Düzenlenebilir**: form alanları kalır (Acrobat'ta değiştirilebilir); Helvetica'da olmayan ş, ğ, ı, İ harfleri sadeleşir.
 - **Ondalık ayırıcı**: `0.628` veya `0,628`.
-- U-1A ve U-4 ayrı ya da tek PDF.
+- Form ve U-4 ayrı ya da tek PDF.
 
 İmza ve tarih yerleri boş bırakılır.
 
@@ -80,5 +99,5 @@ python app.py --oztest ornekler s.txt
 ```
 
 `ornekler/` içindeki çizim ve hesap raporu **uydurma deneme verisidir** (`araclar/ornek_uret.py`, reportlab gerekir).
-`sablonlar/` boş form şablonları `araclar/sablon_hazirla.py` ile örnek formlardan üretildi.
+`sablonlar/resmi/` ASME'nin yayımladığı boş doldurulabilir formlar.
 Yazı tipi: Liberation Sans (SIL Open Font License 1.1, `sablonlar/LiberationSans-LISANS.txt`).

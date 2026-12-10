@@ -73,6 +73,21 @@ jobs:
           if (-not (Test-Path "$c\MDR_4671-01-01_U-1A.pdf")) { throw "U-1A olusmadi" }
           if (-not (Test-Path "$c\MDR_4671-01-01_U-4.pdf")) { throw "U-4 olusmadi" }
 
+      - name: EXE pencereli deneme (Form U-1 secili)
+        shell: pwsh
+        run: |
+          $o = "$PWD\ornekler"
+          $c = "$env:RUNNER_TEMP\mdr_cikti_u1"
+          $s = "$env:RUNNER_TEMP\mdr_sonuc_u1.json"
+          $cizim = "$o\DHB-4671-01-01-1100-R4.pdf;$o\DHB-4671-01-01-1200-R2.pdf"
+          $p = Start-Process -FilePath dist\MdrHazirlayici.exe -ArgumentList "--otomatik", "`"$cizim`"", "`"$o\4671-01-01_Hesap_Raporu.pdf`"", "`"$c`"", "`"$s`"", "U-1" -PassThru
+          if (-not $p.WaitForExit(180000)) { Stop-Process -Id $p.Id -Force; throw "Program zamaninda bitmedi" }
+          $r = Get-Content $s -Raw | ConvertFrom-Json
+          Write-Host "Basarili: $($r.basarili)  Durum: $($r.durum)"
+          Get-ChildItem $c | Format-Table Name, Length
+          if (-not $r.basarili) { throw "U-1 denemesi basarisiz: $($r.hata)" }
+          if (-not (Test-Path "$c\MDR_4671-01-01_U-1.pdf")) { throw "U-1 olusmadi" }
+
       - name: Artifact olarak yukle
         uses: actions/upload-artifact@v4
         with:
@@ -87,7 +102,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           body: |
             Indir: **MdrHazirlayici.exe** (asagida, Assets). Kurulum gerekmez; cift tiklayin.
-            ASME BPVC VIII-1 2025 - Form U-1A ve Form U-4 MDR hazirlar.
+            ASME BPVC VIII-1 2025 - Appendix W'deki tum formlar: U-1, U-1A, U-1B, U-1P, U-2, U-2A, U-3, U-3A, U-3P, U-4, U-5, U-5B (resmi ASME formlari).
             Degisiklik: ${{ github.event.head_commit.message }}
           files: MdrHazirlayici/dist/MdrHazirlayici.exe
           make_latest: false

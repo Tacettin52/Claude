@@ -24,6 +24,8 @@ ALANLAR: list[tuple[str, str, str, str, str]] = [
     ("cizim_no", "4. Çizim no (revizyonlu)", "Genel", "(10)", "Genel montaj + malzeme listesi"),
     ("nb_no", "4. National Board no", "Genel", "(12)", ""),
     ("yil", "4. İmal yılı", "Genel", "", ""),
+    ("kapasite", "4. Kapasite (U-3, U-3A, U-3P)", "Genel", "(6)", "ör. 3.8 m³ - hesap raporundaki hacim"),
+    ("cizim_hazirlayan", "4. Çizimi hazırlayan (U-2, U-2A)", "Genel", "(11)", "Boşsa imalatçı adı yazılır"),
     ("kod_baski", "5. Kod baskısı", "Genel", "(13)", "ör. 2025"),
     ("code_case", "5. Code Case no", "Genel", "(14)", ""),
     ("ozel_servis", "5. Özel servis UG-120(d)", "Genel", "(15)", "lethal, low temperature, unfired steam boiler, direct fired"),
@@ -106,6 +108,9 @@ ALANLAR: list[tuple[str, str, str, str, str]] = [
     ("ai_firma", "Müfettiş firması (employed by)", "Firma", "(60)", ""),
     ("ai_firma_yer", "Müfettiş firması yeri (of)", "Firma", "(60)", ""),
     ("ai_komisyon", "Müfettiş NB komisyon no", "Firma", "(61)", "İmza sırasında da yazılabilir"),
+    ("um_yetki_no", "'UM' yetki belgesi no (U-3, U-3A, U-3P)", "Firma", "(58)", "UM damgalı kaplar için"),
+    ("um_yetki_bitis", "'UM' yetki belgesi bitiş tarihi", "Firma", "(58)", ""),
+    ("ci_no", "Certified Individual NB CI no (U-3 formları)", "Firma", "(59)", ""),
 ]
 
 ALAN_ADI = {a[0]: a[1] for a in ALANLAR}
@@ -113,7 +118,8 @@ W3 = {a[0]: a[3] for a in ALANLAR}
 
 # Firma ayarlarından gelen ve her projede aynı kalan alanlar
 FIRMA_ALANLARI = ["imalatci", "imalatci_adres", "yetki_no", "yetki_bitis", "yetki_tipi", "firma_kisa",
-                  "imal_yeri", "ai_firma", "ai_firma_yer", "ai_komisyon", "kod_baski"]
+                  "imal_yeri", "ai_firma", "ai_firma_yer", "ai_komisyon", "kod_baski", "um_yetki_no",
+                  "um_yetki_bitis", "ci_no"]
 
 NOZUL_SUTUNLARI = [
     ("isaret", "İşaret(ler)"), ("amac", "Amaç"), ("adet", "Adet"), ("boyut", "Çap/Boyut"),

@@ -1,5 +1,5 @@
 """MDR Hazırlayıcı - basınçlı kap çizimleri ve hesap raporundan ASME BPVC VIII-1 (2025)
-Form U-1A ve Form U-4 Manufacturer's Data Report hazırlar."""
+Manufacturer's Data Report hazırlar: U-1, U-1A, U-1B, U-1P, U-2, U-2A, U-3, U-3A, U-3P, U-4, U-5, U-5B."""
 from __future__ import annotations
 
 import json
@@ -15,6 +15,8 @@ from tkinter import filedialog, messagebox, ttk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cikar  # noqa: E402
+import form_esleme  # noqa: E402
+import form_katalog  # noqa: E402
 import formlar  # noqa: E402
 import kurallar  # noqa: E402
 import pdfmetin  # noqa: E402
@@ -22,7 +24,7 @@ from model import (ALANLAR, FIRMA_ALANLARI, FLANS_SUTUNLARI, NOZUL_SUTUNLARI, No
                    Proje)
 
 UYGULAMA = "MDR Hazırlayıcı"
-SURUM = "1.0"
+SURUM = "1.1"
 VERI_KLASORU = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "MdrHazirlayici")
 FIRMA_DOSYASI = os.path.join(VERI_KLASORU, "firma.json")
 AYAR_DOSYASI = os.path.join(VERI_KLASORU, "ayarlar.json")
@@ -44,8 +46,16 @@ YARDIM = """NASIL KULLANILIR?
    Turuncu: çizim ile hesap farklı. Kırmızı: zorunlu alan boş.
 4) "Kontroller (ASME)" sekmesi UG-16, UG-46, UG-99, Table UW-12, Table W-3 gibi maddelere göre
    eksik ve hatalı bilgileri listeler.
-5) "MDR PDF oluştur": Form U-1A (2 sayfa) ve Form U-4 üretilir. Alana sığmayan bilgi, Appendix W,
-   W-1(d)'ye göre "See U-4" yazılarak U-4'e ilgili satır numarasıyla taşınır.
+5) Alttaki "Form" listesinden raporun formunu seçin (Appendix W'deki tüm VIII-1 formları):
+     U-1  tam form (çok hazneli, ceketli kaplar, eşanjörler)   U-1A tek hazneli kaplar (alternatif)
+     U-1B grafit ekipman ek raporu                             U-1P plakalı eşanjör
+     U-2 / U-2A kısmi data raporu (kap parçası)                U-3 / U-3A / U-3P UM damgalı kaplar
+     U-4  ek sayfa (Supplementary Sheet)                       U-5 / U-5B gövde-boru eşanjör ek sayfası
+   Şablonlar ASME'nin yayımladığı resmî doldurulabilir formlardır (2025 baskısındaki revizyonlar).
+6) "Form alanları" sekmesi seçilen formun TÜM alanlarını, otomatik değerleriyle listeler. Boş kalan
+   ya da değiştirmek istediğiniz alanı çift tıklayıp elle yazın (proje dosyasıyla kaydedilir).
+7) "MDR PDF oluştur": seçilen form ve gerekirse Form U-4 üretilir. Alana sığmayan bilgi, Appendix W,
+   W-1(d)'ye göre "See U-4" yazılarak U-4'e ilgili madde numarasıyla taşınır.
 
 İPUÇLARI
   * Çizim numaraları dosya adından da okunur (ör. DHB-4671-01-01-1100-R4.pdf).
@@ -180,7 +190,7 @@ class Uygulama:
         self.girisler: dict[str, tuple[tk.StringVar, ttk.Label]] = {}
         self.ayar = json_oku(AYAR_DOSYASI, {})
         self.firma = {**VARSAYILAN_FIRMA, **json_oku(FIRMA_DOSYASI, {})}
-        kok.title(f"{UYGULAMA} {SURUM} - ASME BPVC VIII-1 2025, Form U-1A / U-4")
+        kok.title(f"{UYGULAMA} {SURUM} - ASME BPVC VIII-1 2025 Manufacturer's Data Reports")
         kok.geometry("1320x860")
         kok.minsize(1050, 700)
         try:
@@ -234,6 +244,9 @@ class Uygulama:
         kt = ttk.Frame(self.defter)
         self.defter.add(kt, text="Kontroller (ASME)")
         self.kontrol_sekme = kt
+        fa = ttk.Frame(self.defter)
+        self.defter.add(fa, text="Form alanları")
+        self.form_sekme = fa
 
         for an, ad, sekme, w3, acik in ALANLAR:
             self._alan(sekmeler[sekme], an, ad, w3, acik)
@@ -299,30 +312,66 @@ class Uygulama:
         self.kontrol_agac.tag_configure("TAMAM", background="#dcf5dc")
         self.kontrol_agac.pack(fill="both", expand=True, padx=6, pady=4)
 
+        # form alanları
+        ust_f = ttk.Frame(fa)
+        ust_f.pack(fill="x", padx=6, pady=4)
+        ttk.Button(ust_f, text="Yenile", command=self.form_alanlarini_goster).pack(side="left")
+        self.yalniz_bos = tk.BooleanVar(value=False)
+        ttk.Checkbutton(ust_f, text="Yalnız boş alanlar", variable=self.yalniz_bos,
+                        command=self.form_alanlarini_goster).pack(side="left", padx=8)
+        ttk.Button(ust_f, text="Seçili elle değerleri sil", command=self.elle_sil).pack(side="left")
+        self.form_ozet = tk.StringVar()
+        ttk.Label(ust_f, textvariable=self.form_ozet, foreground="#444").pack(side="left", padx=10)
+        cer = ttk.Frame(fa)
+        cer.pack(fill="both", expand=True, padx=6, pady=(0, 4))
+        self.form_agac = ttk.Treeview(cer, columns=("sayfa", "alan", "deger", "elle"), show="headings")
+        for k, ad, w in (("sayfa", "Sayfa", 50), ("alan", "Formdaki yeri (madde / sütun [satır])", 520),
+                         ("deger", "Otomatik değer", 330), ("elle", "Elle değer (çift tıklayın)", 260)):
+            self.form_agac.heading(k, text=ad)
+            self.form_agac.column(k, width=w, anchor="w", stretch=k in ("alan", "deger", "elle"))
+        self.form_agac.tag_configure("bos", background="#fff1c9")
+        self.form_agac.tag_configure("elle", background="#dcf5dc")
+        ys = ttk.Scrollbar(cer, orient="vertical", command=self.form_agac.yview)
+        self.form_agac.configure(yscrollcommand=ys.set)
+        self.form_agac.pack(side="left", fill="both", expand=True)
+        ys.pack(side="right", fill="y")
+        self.form_agac.bind("<Double-1>", self._elle_duzenle)
+        self._form_giris = None
+        self.defter.bind("<<NotebookTabChanged>>", self._sekme_degisti)
+
         # alt: çıktı
         alt = ttk.LabelFrame(self.kok, text=" 3. MDR oluştur ")
-        alt.pack(fill="x", padx=8, pady=(0, 8))
-        ttk.Label(alt, text="Çıktı klasörü:").grid(row=0, column=0, padx=6, pady=6, sticky="w")
+        alt.pack(side="bottom", fill="x", padx=8, pady=(0, 8), before=self.defter)   # küçük ekranda da görünsün
+        ttk.Label(alt, text="Form:", font=("Segoe UI", 9, "bold")).grid(row=0, column=0, padx=6, pady=(6, 2), sticky="w")
+        self.form_adlari = {f"{k}  -  {v[1]}": k for k, v in form_katalog.FORMLAR.items()}
+        ilk = self.ayar.get("form", "U-1A")
+        ilk = ilk if ilk in form_katalog.FORMLAR else "U-1A"
+        self.form_sec = tk.StringVar(value=next(a for a, k in self.form_adlari.items() if k == ilk))
+        cb = ttk.Combobox(alt, textvariable=self.form_sec, values=list(self.form_adlari), state="readonly", width=70)
+        cb.grid(row=0, column=1, columnspan=2, pady=(6, 2), sticky="ew")
+        cb.bind("<<ComboboxSelected>>", lambda _: self._form_degisti())
+        ttk.Label(alt, text="Çıktı klasörü:").grid(row=1, column=0, padx=6, pady=2, sticky="w")
         self.cikti_klasor = tk.StringVar(value=self.ayar.get("cikti", ""))
-        ttk.Entry(alt, textvariable=self.cikti_klasor, width=70).grid(row=0, column=1, sticky="ew")
-        ttk.Button(alt, text="Gözat…", command=self.klasor_sec).grid(row=0, column=2, padx=4)
+        ttk.Entry(alt, textvariable=self.cikti_klasor, width=70).grid(row=1, column=1, sticky="ew")
+        ttk.Button(alt, text="Gözat…", command=self.klasor_sec).grid(row=1, column=2, padx=4)
         self.birlestir = tk.BooleanVar(value=self.ayar.get("birlestir", False))
         self.duzenlenebilir = tk.BooleanVar(value=self.ayar.get("duzenlenebilir", False))
         self.ayirici = tk.StringVar(value=self.ayar.get("ayirici", "."))
         sec = ttk.Frame(alt)
-        sec.grid(row=1, column=0, columnspan=3, sticky="w", padx=6)
-        ttk.Checkbutton(sec, text="U-1A ve U-4 tek PDF olsun", variable=self.birlestir).pack(side="left")
+        sec.grid(row=2, column=0, columnspan=3, sticky="w", padx=6)
+        ttk.Checkbutton(sec, text="Form ve U-4 tek PDF olsun", variable=self.birlestir).pack(side="left")
         ttk.Checkbutton(sec, text="Form alanları düzenlenebilir kalsın (ş, ğ, ı sadeleşir)",
                         variable=self.duzenlenebilir).pack(side="left", padx=12)
         ttk.Label(sec, text="Ondalık ayırıcı:").pack(side="left", padx=(12, 2))
         ttk.Radiobutton(sec, text="nokta (0.628)", value=".", variable=self.ayirici).pack(side="left")
         ttk.Radiobutton(sec, text="virgül (0,628)", value=",", variable=self.ayirici).pack(side="left")
         dg = ttk.Frame(alt)
-        dg.grid(row=2, column=0, columnspan=3, padx=6, pady=(2, 6), sticky="e")
+        dg.grid(row=3, column=0, columnspan=3, padx=6, pady=(2, 6), sticky="e")
         ttk.Button(dg, text="Projeyi aç…", command=self.proje_ac).pack(side="left")
         ttk.Button(dg, text="Projeyi kaydet…", command=self.proje_kaydet).pack(side="left", padx=4)
         ttk.Button(dg, text="Yardım", command=lambda: messagebox.showinfo("Yardım", YARDIM)).pack(side="left", padx=4)
-        self.olustur_dugme = ttk.Button(dg, text="MDR PDF oluştur", style="Buyuk.TButton", command=self.olustur)
+        self.olustur_dugme = ttk.Button(dg, text=f"MDR PDF oluştur ({self.form()})", style="Buyuk.TButton",
+                                        command=self.olustur)
         self.olustur_dugme.pack(side="left", padx=(8, 0))
         alt.columnconfigure(1, weight=1)
 
@@ -364,6 +413,94 @@ class Uygulama:
         d = self.proje.alanlar[an]
         if v.get() != d.deger:
             k.configure(text="elle", foreground="#0a5")
+
+    # ------------------------------------------------------------ form seçimi ve alanları
+    def form(self) -> str:
+        return self.form_adlari.get(self.form_sec.get(), "U-1A")
+
+    def _form_degisti(self):
+        self.olustur_dugme.configure(text=f"MDR PDF oluştur ({self.form()})")
+        self.ayar["form"] = self.form()
+        self.durum.set(f"Seçilen form: {self.form_sec.get()}")
+        if self.defter.select() == str(self.form_sekme):
+            self.form_alanlarini_goster()
+
+    def _sekme_degisti(self, _=None):
+        if self.defter.select() == str(self.form_sekme):
+            self.form_alanlarini_goster()
+
+    def form_alanlarini_goster(self):
+        self._ekrandan_oku()
+        kurallar.turet(self.proje)
+        form = self.form()
+        try:
+            p = self.proje.kopya()          # otomatik değerler (elle yazılanlar hariç)
+            p.bilgiler.setdefault("elle_alanlar", {}).pop(form, None)
+            d = formlar.Doldurucu(p, self.ayirici.get(), form).hazirla()
+        except Exception as e:  # noqa: BLE001
+            gunluge_yaz("Form önizleme hatası:\n" + traceback.format_exc())
+            self.form_ozet.set(f"Hata: {e}")
+            return
+        elle = self.proje.bilgiler.get("elle_alanlar", {}).get(form, {})
+        self.form_agac.delete(*self.form_agac.get_children())
+        bos = 0
+        alanlar = form_esleme.alan_listesi(form)
+        for a in alanlar:
+            oto = d.degerler.get(a.ad, "")
+            e = elle.get(a.ad, "")
+            if not (oto or e.strip()):
+                bos += 1
+            if self.yalniz_bos.get() and (oto or e.strip()):
+                continue
+            self.form_agac.insert("", "end", iid=a.ad, values=(a.sayfa + 1, a.aciklama, oto, e),
+                                  tags=("elle",) if a.ad in elle else ("bos",) if not oto else ())
+        u4 = len(d.u4_satirlari()) if form != "U-4" else 0
+        self.form_ozet.set(f"Form {form}: {len(alanlar)} alan, {len(alanlar) - bos} dolu, {bos} boş, "
+                           f"{len(elle)} elle" + (f"; U-4'e {u4} satır" if u4 else "") +
+                           ". Boş alanlar imza/tarih ya da bu kapta uygulanmayan kısımlar olabilir.")
+        self.defter.tab(self.form_sekme, text=f"Form alanları ({form})")
+
+    def _elle_duzenle(self, olay):
+        satir = self.form_agac.identify_row(olay.y)
+        if not satir:
+            return
+        x, y, w, h = self.form_agac.bbox(satir, "#4")
+        if self._form_giris:
+            self._form_giris.destroy()
+        deg = self.form_agac.item(satir, "values")
+        e = ttk.Entry(self.form_agac)
+        e.insert(0, deg[3] or deg[2])
+        e.select_range(0, "end")
+        e.place(x=x, y=y, width=max(w, 200), height=h)
+        e.focus_set()
+        self._form_giris = e
+
+        def kaydet(_=None):
+            metin = e.get().strip()
+            form = self.form()
+            elle = self.proje.bilgiler.setdefault("elle_alanlar", {}).setdefault(form, {})
+            if metin and metin != deg[2]:
+                elle[satir] = metin
+            elif not metin and deg[2]:
+                elle[satir] = " "        # otomatik değeri boşalt
+            else:
+                elle.pop(satir, None)
+            e.destroy()
+            self._form_giris = None
+            self.form_alanlarini_goster()
+            if self.form_agac.exists(satir):
+                self.form_agac.see(satir)
+                self.form_agac.selection_set(satir)
+
+        e.bind("<Return>", kaydet)
+        e.bind("<FocusOut>", kaydet)
+        e.bind("<Escape>", lambda _: (e.destroy(), setattr(self, "_form_giris", None)))
+
+    def elle_sil(self):
+        elle = self.proje.bilgiler.setdefault("elle_alanlar", {}).setdefault(self.form(), {})
+        for i in self.form_agac.selection():
+            elle.pop(i, None)
+        self.form_alanlarini_goster()
 
     # ------------------------------------------------------------ dosyalar
     def dosya_ekle(self, tur):
@@ -666,13 +803,13 @@ class Uygulama:
                 return
             self.cikti_klasor.set(klasor)
         self.ayar.update(cikti=klasor, birlestir=self.birlestir.get(), duzenlenebilir=self.duzenlenebilir.get(),
-                         ayirici=self.ayirici.get())
+                         ayirici=self.ayirici.get(), form=self.form())
         json_yaz(AYAR_DOSYASI, self.ayar)
         self.ilerleme["value"] = 20
-        self.durum.set("MDR formları dolduruluyor…")
+        self.durum.set(f"Form {self.form()} dolduruluyor…")
         self.kok.update_idletasks()
         try:
-            d = formlar.Doldurucu(self.proje, self.ayirici.get())
+            d = formlar.Doldurucu(self.proje, self.ayirici.get(), self.form())
             self.ilerleme["value"] = 50
             dosyalar = d.yaz(klasor, self.duzenlenebilir.get(), self.birlestir.get())
         except Exception as e:  # noqa: BLE001
@@ -685,7 +822,8 @@ class Uygulama:
             return
         self.ilerleme["value"] = 100
         u4 = len(d.u4_satirlari())
-        self.durum.set(f"Oluşturuldu: {', '.join(os.path.basename(x) for x in dosyalar)} (U-4'te {u4} satır)")
+        self.durum.set(f"Oluşturuldu: {', '.join(os.path.basename(x) for x in dosyalar)} (U-4'te {u4} satır). "
+                       f"Boş kalan alanları 'Form alanları' sekmesinden kontrol edin.")
         gunluge_yaz("Oluşturuldu: " + ", ".join(dosyalar))
         if self.otomatik:
             self._otomatik_bitir(True, "", dosyalar)
@@ -695,7 +833,10 @@ class Uygulama:
 
     # ------------------------------------------------------------ otomatik (CI testi)
     def _otomatik_basla(self):
-        cizimler, hesaplar, cikti, _ = self.otomatik
+        cizimler, hesaplar, cikti = self.otomatik[:3]
+        if len(self.otomatik) > 4 and self.otomatik[4] in form_katalog.FORMLAR:
+            self.form_sec.set(next(a for a, k in self.form_adlari.items() if k == self.otomatik[4]))
+            self._form_degisti()
         for y in [x for x in cizimler.split(";") if x]:
             self._dosya_ekle(y, "cizim")
         for y in [x for x in hesaplar.split(";") if x]:
@@ -762,6 +903,18 @@ def oztest(klasor: str, cikti: str) -> int:
             hata += not ok
             satirlar.append(f"{'TAMAM' if ok else 'HATA '} PDF'te '{aranan}'")
         satirlar.append("Dosyalar: " + ", ".join(dosyalar))
+        # Appendix W'deki tüm formlar (exe içindeki şablonlar dahil)
+        for f in form_katalog.FORMLAR:
+            try:
+                ys = formlar.Doldurucu(p, ".", f).yaz(os.path.join(os.path.dirname(os.path.abspath(cikti)),
+                                                                  "oztest_formlar", f))
+                with pymupdf.open(ys[0]) as doc:
+                    ok = "4671-01-01" in "".join(pg.get_text() for pg in doc) and doc.page_count == \
+                        form_katalog.katalog(f).sayfa_sayisi
+            except Exception as e:  # noqa: BLE001
+                ok, ys = False, [repr(e)]
+            hata += not ok
+            satirlar.append(f"{'TAMAM' if ok else 'HATA '} Form {f}: {', '.join(os.path.basename(x) for x in ys)}")
         kod = 1 if hata else 0
     except Exception:  # noqa: BLE001
         satirlar.append(traceback.format_exc())
@@ -775,7 +928,7 @@ def main():
     arg = sys.argv[1:]
     if arg[:1] == ["--oztest"]:
         sys.exit(oztest(arg[1], arg[2]))
-    otomatik = arg[1:5] if arg[:1] == ["--otomatik"] and len(arg) >= 5 else None
+    otomatik = arg[1:6] if arg[:1] == ["--otomatik"] and len(arg) >= 5 else None
     kok = tk.Tk()
     try:
         Uygulama(kok, otomatik)

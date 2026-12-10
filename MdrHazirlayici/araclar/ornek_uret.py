@@ -120,6 +120,7 @@ def hesap(yol):
          "Maximum Allowable Working Pressure            0.628 MPa",
          "External Max. Allowable Working Pressure      0.155 MPa",
          "Hydrostatic Test Pressure                     0.988 MPa", "",
+         "Total Vessel Volume                           4.360 m3", "",
          "Required Minimum Design Metal Temperature     -18.0 C",
          "Warmest Computed Minimum Design Metal Temperature  -29.0 C", "",
          "Wind Design Code                              ASCE-7 2022",

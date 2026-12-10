@@ -469,6 +469,11 @@ def cikar(belgeler: list[Belge], proje: Proje | None = None, ilerleme=None) -> P
                 m = re.search(r"(?:M\.?D\.?M\.?T|MIN(?:IMUM)?\s*DESIGN\s*METAL\s*TEMP\w*)[^@]*?" + r"(" + S + r")\s*°?\s*C\b\s*(?:@|AT)\s*(" + S + r")\s*(" + BAS + r")", t)
                 if m:
                     p.set("mdmt_basinc", _birim_duzelt(f"{m.group(2)} {m.group(3)}"), b.kaynak(s.sayfa), ezme=False)
+    # kapasite (U-3 formları, W-3 (6)): "VOLUME", "CAPACITY", "HACIM"
+    koy("kapasite", [r"(?:(?:VESSEL|TOTAL|GROSS)\s*)?(?:VOLUME|CAPACITY)(?!\s*OF\s*(?:METAL|WELD))", r"HACIM"],
+        r"(?:M3|M³|M\^3|L\b|LITERS?|LITRES?|FT3|FT³|CU\.?\s*FT|GAL(?:LONS?)?)", haric=r"FLOW|PER\s*HOUR|/H")
+    if p.get("kapasite"):
+        p.alanlar["kapasite"].deger = re.sub(r"(?i)\s*(M3|M\^3|M³)$", " m³", p.get("kapasite"))
     koy("lsr", D_LSR, r"(?:)", haric=r"ALLOWABLE")
     if p.get("lsr"):
         x = asme.sayi(p.get("lsr"))
