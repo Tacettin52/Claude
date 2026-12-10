@@ -33,6 +33,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
+          pip install --no-deps rapidocr_onnxruntime
 
       - name: Testler
         run: python test_mdr.py
@@ -103,6 +104,7 @@ jobs:
           body: |
             Indir: **MdrHazirlayici.exe** (asagida, Assets). Kurulum gerekmez; cift tiklayin.
             ASME BPVC VIII-1 2025 - Appendix W'deki tum formlar: U-1, U-1A, U-1B, U-1P, U-2, U-2A, U-3, U-3A, U-3P, U-4, U-5, U-5B (resmi ASME formlari).
+            Yazilari cizgiye cevrilmis (AutoCAD SHX) cizimler OCR ile okunur; COMPRESS hesap raporunun ozet tablolari dogrudan okunur.
             Degisiklik: ${{ github.event.head_commit.message }}
           files: MdrHazirlayici/dist/MdrHazirlayici.exe
           make_latest: false

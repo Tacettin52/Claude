@@ -1,1 +1,13 @@
 pymupdf>=1.24
+# OCR (yazıları çizgiye çevrilmiş AutoCAD çizimleri için). rapidocr_onnxruntime ayrıca
+# "pip install --no-deps rapidocr_onnxruntime" ile kurulur; böylece büyük opencv-python
+# yerine opencv-python-headless kullanılır.
+onnxruntime>=1.17
+opencv-python-headless>=4.8
+numpy
+pyclipper
+shapely
+PyYAML
+Pillow
+six
+tqdm

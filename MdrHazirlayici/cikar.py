@@ -10,6 +10,8 @@ import os
 import re
 
 import asme
+import compress
+import pdfmetin
 from model import Nozul, Proje
 from pdfmetin import Belge, Satir, sade
 
@@ -426,7 +428,8 @@ def cikar(belgeler: list[Belge], proje: Proje | None = None, ilerleme=None) -> P
     hesaplar = [b for b in belgeler if b.tur == "hesap" and not b.hata]
     sira = cizimler + hesaplar   # çizim önce
 
-    adimlar = 9
+    comp = [b for b in hesaplar if compress.compress_mi(b.yol)]
+    adimlar = 9 + len(comp)
     adim = [0]
 
     def ilerle(ad):
@@ -524,18 +527,30 @@ def cikar(belgeler: list[Belge], proje: Proje | None = None, ilerleme=None) -> P
             break
     cc = []
     for b in sira:
-        for m in re.finditer(r"CODE\s*CASE\s*(?:NO\.?\s*)?(\d{4}(?:-\d+)?)", sade(b.tum_metin)):
-            if m.group(1) not in cc:
-                cc.append(m.group(1))
+        for s in b.satirlar:
+            t = sade(s.metin)
+            # "Use Code Case 2901-1  No" gibi ayar satırları kullanılan Code Case değildir
+            if re.search(r"\bUSE\b|\bNO\s*$|\bNOT\s*(?:USED|APPLIED)|\bN/A\b", t):
+                continue
+            for m in re.finditer(r"CODE\s*CASE\s*(?:NO\.?\s*)?(\d{4}(?:-\d+)?)", t):
+                if m.group(1) not in cc:
+                    cc.append(m.group(1))
     if cc:
         p.set("code_case", ", ".join(cc), "çizim/hesap", ezme=False)
     for grup in (cizimler, hesaplar):
         for b in grup:
             t = sade(b.tum_metin)
             if not p.get("konum"):
-                if re.search(r"\bVERTICAL\b|\bDIKEY\b|\bVERT\.", t) and not re.search(r"HORIZONTAL\s*VESSEL|YATAY\s*TANK", t):
+                # "VERTICAL PUMP", "VERTICAL FORCE" gibi ifadeler kabın konumu değildir
+                tk = re.sub(r"VERTICAL\s*(?:PUMP|FORCE|LOAD|SHEAR|REACTION|DISTANCE|DIRECTION)|"
+                            r"HORIZONTAL\s*(?:SHOP\s*)?(?:HYDRO\w*\s*)?TEST|FOR\s*VERTICAL", " ", t)
+                if re.search(r"\bSADDLES?\b|\bSEMER\b", tk) or re.search(r"HORIZONTAL\s*(?:VESSEL|DRUM|TANK)|YATAY\s*TANK", tk):
+                    p.set("konum", "Horizontal", b.kaynak(0), ezme=False)
+                elif re.search(r"\bSKIRT\b|\bETEK\b|VERTICAL\s*(?:VESSEL|DRUM|TANK)|DIKEY\s*TANK", tk):
                     p.set("konum", "Vertical", b.kaynak(0), ezme=False)
-                elif re.search(r"\bHORIZONTAL\b|\bYATAY\b", t):
+                elif re.search(r"\bVERTICAL\b|\bDIKEY\b|\bVERT\.", tk):
+                    p.set("konum", "Vertical", b.kaynak(0), ezme=False)
+                elif re.search(r"\bHORIZONTAL\b|\bYATAY\b", tk):
                     p.set("konum", "Horizontal", b.kaynak(0), ezme=False)
             if not p.get("tanim"):
                 m = re.search(r"\b(SEPARATOR|SCRUBBER|KNOCK[- ]OUT DRUM|DRUM|RECEIVER|ACCUMULATOR|FILTER|COLUMN|REACTOR|"
@@ -543,15 +558,28 @@ def cikar(belgeler: list[Belge], proje: Proje | None = None, ilerleme=None) -> P
                 if m:
                     tr = {"AYIRICI": "Separator", "HAVA TANKI": "Air Receiver", "DEPO": "Tank"}
                     p.set("tanim", tr.get(m.group(1), m.group(1).title()), b.kaynak(0), ezme=False)
-            if re.search(r"\bLETHAL\b|OLDURUCU", t):
-                p.set("ozel_servis", "Lethal service UW-2(a)", b.kaynak(0), ezme=False)
-            for etk, an in ((r"(?:CLIENT|CUSTOMER|PURCHASER|OWNER|MUSTERI|ALICI)", "musteri"),
-                            (r"(?:PLANT\s*LOCATION|SITE|LOCATION\s*OF\s*INSTALLATION|INSTALLATION\s*SITE|KURULUM\s*YERI|SAHA)", "kurulum_yeri"),
-                            (r"(?:SERIAL\s*NO|SERI\s*NO|JOB\s*NO|IS\s*NO|MFG\.?\s*S/?N|SERIAL\s*NUMBER)", "seri_no"),
-                            (r"(?:NAT(?:IONAL|\.)?\s*BOARD\s*NO|NB\s*NO)", "nb_no"),
+            for s in b.satirlar:
+                ts = sade(s.metin)
+                # "LETHAL SERVICE: NO", "Design for lethal service ... No" lethal değildir
+                if re.search(r"\bLETHAL\b|OLDURUCU", ts) and \
+                        not re.search(r"\bNO\b|\bNOT\b|\bN/?A\b|\bYOK\b|DEGIL|\bNONE\b|\bHAYIR\b", ts):
+                    p.set("ozel_servis", "Lethal service UW-2(a)", b.kaynak(s.sayfa), ezme=False)
+                    break
+            for etk, an in ((r"\b(?:CLIENT|CUSTOMER|PURCHASER|OWNER|MUSTERI|ALICI)\b", "musteri"),
+                            (r"\b(?:PLANT\s*LOCATION|SITE|LOCATION\s*OF\s*INSTALLATION|INSTALLATION\s*SITE|KURULUM\s*YERI|SAHA)\b", "kurulum_yeri"),
+                            (r"\b(?:SERIAL\s*NO|SERI\s*NO|JOB\s*NO|IS\s*NO|MFG\.?\s*S/?N|SERIAL\s*NUMBER)\b", "seri_no"),
+                            (r"\b(?:NAT(?:IONAL|\.)?\s*BOARD\s*NO|NB\s*NO)\b", "nb_no"),
                             (r"(?:\bCRN\b)", "crn")):
                 if not p.get(an):
                     v, k = _ilk([b], [etk + r"\.?\s*[:.]?"], None)
+                    # değer harfle/rakamla başlamalı, ölçü gibi görünmemeli
+                    if v and (not re.match(r"^[A-Z0-9]", v.upper().translate(pdfmetin._TR)) or
+                              re.search(r"\d\s*(?:MM|MPA|BAR|°)", v.upper()) or
+                              (an in ("musteri", "kurulum_yeri") and len(re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü]", v)) < 4) or
+                              # başlık kutusunun komşu etiketleri değer değildir
+                              re.search(r"\b(?:DOC\.?\s*NO|SHEET|REV\.?|SCALE|PROJECT|TITLE|DRAWN|CHECKED|APPROVED|"
+                                        r"DATE|JOB)\b", v.upper())):
+                        v = None
                     if v and len(v) > 1 and not re.match(r"^(?:NO|NUMBER|DATE|REV)\b", v):
                         p.set(an, v.title() if an in ("musteri", "kurulum_yeri") and v.isupper() else v, k, ezme=False)
 
@@ -652,7 +680,8 @@ def cikar(belgeler: list[Belge], proje: Proje | None = None, ilerleme=None) -> P
     m = re.search(r"(\d)\s*(?:X\s*)?(?:SUPPORT\s*)?LUGS?\b|(\d)\s*(?:ADET\s*)?(?:DESTEK\s*)?KULAK", t)
     if m and not re.search(r"LIFTING\s*LUGS?", t[max(0, m.start() - 15):m.end()]):
         p.set("kulak_sayisi", next(x for x in m.groups() if x), "çizim", ezme=False)
-    m = re.search(r"(\d)\s*(?:X\s*)?SADDLES?|SADDLES?\s*[:=]?\s*(\d)|(\d)\s*(?:ADET\s*)?SEMER", t)
+    m = re.search(r"\b([2-9])\s*(?:X\s*|PCS\.?\s*|NOS\.?\s*|ADET\s*)SADDLES?\b|NUMBER\s*OF\s*SADDLES\s*[:=]?\s*(\d)|"
+                  r"\b([2-9])\s*ADET\s*SEMER", t)
     if m:
         p.set("diger_destek", f"Saddles ({next(x for x in m.groups() if x)})", "çizim", ezme=False)
     if p.get("ayak_sayisi") or p.get("kulak_sayisi") or p.get("diger_destek"):
@@ -673,10 +702,28 @@ def cikar(belgeler: list[Belge], proje: Proje | None = None, ilerleme=None) -> P
             if re.search(r"BLIND\s*FLANGE|\bBLIND\b|COVER|KOR\s*FLANS|KAPAK", t) and asme.malzeme_bul(t):
                 kap.append("Pressure-retaining cover: " + _kapak_metni(s))
             elif re.search(r"\bSTUD|\bBOLT|CIVATA|\bNUT\b|SOMUN", t) and asme.malzeme_bul(t) and \
-                    any(asme.malzeme_turu(x) == "civata" for x in asme.malzeme_bul(t)):
+                    any(asme.malzeme_turu(x) == "civata" for x in asme.malzeme_bul(t)) and \
+                    not re.search(r"SADDLE|SEMER|\bSHELL\b|\bHEAD\b|U-?BOLT|ANCHOR|LUG\b|PLUG|\bPIPE\b|"
+                                  r"SUPPORT|CLIP|INTERNAL|LADDER|PLATFORM", t):   # kapak cıvatası olmayanlar
                 kap.append(("Cover bolting: " if re.search(r"BOLT|STUD|CIVATA", t) else "Cover nuts: ") + _kapak_metni(s))
     if kap and not p.kapaklar:
         p.kapaklar = kap[:8]
+
+    # 10) COMPRESS hesap raporu: özet tablolarından okunan değerler önceliklidir
+    mesajlar = []
+    for b in comp:
+        ilerle(f"COMPRESS hesap raporu: {b.ad}")
+        try:
+            mesajlar += compress.uygula(
+                p, b.yol, lambda s, n, ad=b.ad: ilerleme and ilerleme(adim[0], adimlar,
+                                                                      f"COMPRESS hesap raporu {ad}: sayfa {s}/{n}"))
+        except Exception as e:  # noqa: BLE001 - bir dosyanın hatası tüm çıkarımı durdurmasın
+            mesajlar.append(f"{b.ad}: COMPRESS özetleri okunamadı ({type(e).__name__}: {e})")
+    if comp:
+        for n in p.nozullar:
+            if det and not n.baglanti_nozul:
+                n.baglanti_nozul = det
+    p.bilgiler["okuma_mesajlari"] = p.bilgiler.get("okuma_mesajlari", []) + mesajlar
     return p
 
 
@@ -747,6 +794,13 @@ def _dikisler(p: Proje, cizimler, hesaplar):
                     sure = m.group(2) + (" min" if m.group(3) in ("MIN", "DK") else " hr")
                     for ab in ("a", "b"):
                         p.set(f"kafa_{ab}_isil", f"{m.group(1)} °C / {sure}", b.kaynak(s.sayfa), ezme=False)
+                elif re.search(r"NORMALI[SZ]", t):
+                    m = re.search(r"(\d{3})\s*°?\s*C\b", t)
+                    for ab in ("a", "b"):
+                        eski = p.get(f"kafa_{ab}_isil")
+                        if not eski or (m and eski == "Normalized"):   # sıcaklıklı not, sıcaklıksızı geçer
+                            p.set(f"kafa_{ab}_isil", "Normalized" + (f" @ {m.group(1)} °C" if m else ""),
+                                  b.kaynak(s.sayfa))
             m = re.search(r"(\d+)\s*(?:COURSES|SHELL\s*COURSES|KURS|SHELL\s*PLATES|GOVDE\s*SACI)", t)
             if m and int(m.group(1)) < 30:
                 p.set("kurs_sayisi", m.group(1), b.kaynak(s.sayfa), ezme=False)

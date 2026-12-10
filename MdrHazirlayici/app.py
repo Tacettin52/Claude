@@ -24,7 +24,7 @@ from model import (ALANLAR, FIRMA_ALANLARI, FLANS_SUTUNLARI, NOZUL_SUTUNLARI, No
                    Proje)
 
 UYGULAMA = "MDR Hazırlayıcı"
-SURUM = "1.1"
+SURUM = "1.2"
 VERI_KLASORU = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "MdrHazirlayici")
 FIRMA_DOSYASI = os.path.join(VERI_KLASORU, "firma.json")
 AYAR_DOSYASI = os.path.join(VERI_KLASORU, "ayarlar.json")
@@ -224,6 +224,9 @@ class Uygulama:
         ttk.Button(dg, text="Kaldır", command=self.dosya_kaldir).pack(fill="x", pady=2)
         self.oku_dugme = ttk.Button(dg, text="2. Oku ve formu doldur ▶", style="Buyuk.TButton", command=self.oku, width=26)
         self.oku_dugme.pack(fill="x", pady=(6, 0))
+        self.ocr_var = tk.BooleanVar(value=self.ayar.get("ocr", True))
+        ttk.Checkbutton(dg, text="Çizgiye çevrilmiş yazıları OCR ile oku", variable=self.ocr_var,
+                        command=lambda: self.ayar.update(ocr=self.ocr_var.get())).pack(anchor="w", pady=(4, 0))
 
         il = ttk.Frame(self.kok)
         il.pack(fill="x", padx=8)
@@ -585,18 +588,23 @@ class Uygulama:
             for i, d in enumerate(dosyalar):
                 ad = os.path.basename(d["yol"])
 
-                def ilerle(s, n, ad=ad, onceki=biten):
+                def ilerle(s, n, ek="", ad=ad, onceki=biten):
                     yapilan = onceki + s
                     gecen = time.time() - bas
                     kalan = gecen / yapilan * (toplam - yapilan) if yapilan else 0
-                    self.kuyruk.put(("ilerleme", yapilan / (toplam + 9) * 100,
-                                     f"Okunuyor: sayfa {yapilan} / {toplam} - {ad} - geçen {sure_yaz(gecen)}, "
-                                     f"kalan ~{sure_yaz(kalan)}"))
+                    sayfa = min(toplam, int(yapilan) + (1 if ek else 0))
+                    self.kuyruk.put(("ilerleme", yapilan / (toplam + 12) * 100,
+                                     f"Okunuyor: sayfa {sayfa} / {toplam} - {ad}" + (f" ({ek})" if ek else "") +
+                                     f" - geçen {sure_yaz(gecen)}, kalan ~{sure_yaz(kalan)}"))
                 self.kuyruk.put(("dosya", i, "okunuyor…", ""))
-                b = pdfmetin.oku(d["yol"], d["tur"], ilerle)
+                b = pdfmetin.oku(d["yol"], d["tur"], ilerle, ocr_kullan=self.ocr_var.get())
                 biten += sayfa_sayilari[i]
                 if b.hata:
                     durum = "HATA: " + b.hata
+                elif b.ocr_sayfa:
+                    durum = f"okundu - {b.ocr_sayfa} sayfa OCR ile ({len(b.satirlar)} satır, {sure_yaz(b.ocr_sure)})"
+                elif b.metinsiz_sayfa == b.sayfa_sayisi and b.ocr_hata:
+                    durum = "UYARI: yazılar çizgiye çevrilmiş, OCR çalışmadı: " + b.ocr_hata
                 elif b.metinsiz_sayfa == b.sayfa_sayisi:
                     durum = "UYARI: metin yok (taranmış PDF?) - CAD'den vektörel PDF alın"
                 elif b.metinsiz_sayfa:
@@ -607,7 +615,8 @@ class Uygulama:
                 belgeler.append(b)
 
             def adim(i, n, ad):
-                self.kuyruk.put(("ilerleme", (toplam + i) / (toplam + 9) * 100, f"Bilgiler çıkarılıyor ({i}/{n}): {ad}"))
+                self.kuyruk.put(("ilerleme", (toplam + i * 12 / max(n, 1)) / (toplam + 12) * 100,
+                                 f"Bilgiler çıkarılıyor ({i}/{n}): {ad}"))
             proje = cikar.cikar(belgeler, Proje(), adim)
             proje.dosyalar = [{"yol": d["yol"], "tur": d["tur"]} for d in dosyalar]
             self.kuyruk.put(("bitti", proje, time.time() - bas))
@@ -915,6 +924,8 @@ def oztest(klasor: str, cikti: str) -> int:
                 ok, ys = False, [repr(e)]
             hata += not ok
             satirlar.append(f"{'TAMAM' if ok else 'HATA '} Form {f}: {', '.join(os.path.basename(x) for x in ys)}")
+        # OCR motoru (exe içindeki modeller dahil): yazılı bir sayfayı resme çevirip oku
+        hata += not _ocr_dene(satirlar)
         kod = 1 if hata else 0
     except Exception:  # noqa: BLE001
         satirlar.append(traceback.format_exc())
@@ -922,6 +933,25 @@ def oztest(klasor: str, cikti: str) -> int:
     with open(cikti, "w", encoding="utf-8") as f:
         f.write("\n".join(satirlar) + "\n")
     return kod
+
+
+def _ocr_dene(satirlar: list[str]) -> bool:
+    import numpy as np
+    import pymupdf
+    import ocr
+    t0 = time.time()
+    if not ocr.kullanilabilir():
+        satirlar.append("HATA  OCR: " + ocr.hata())
+        return False
+    doc = pymupdf.open()
+    pg = doc.new_page(width=420, height=90)
+    pg.insert_text((20, 50), "DESIGN PRESSURE 0.628 MPa", fontsize=22)
+    pix = pg.get_pixmap(dpi=200, colorspace=pymupdf.csGRAY)
+    img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.h, pix.w)
+    metin = " ".join(t for _, t, _ in ocr._oku_resim(ocr._yukle(), img))
+    ok = "0.628" in metin and "PRESSURE" in metin.upper().replace(" ", "")
+    satirlar.append(f"{'TAMAM' if ok else 'HATA '} OCR: {metin!r} ({time.time() - t0:.1f} s)")
+    return ok
 
 
 def main():

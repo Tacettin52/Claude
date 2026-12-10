@@ -1,5 +1,7 @@
 # PyInstaller ayar dosyası:  pyinstaller MdrHazirlayici.spec
-datas = [
+from PyInstaller.utils.hooks import collect_data_files
+
+datas = collect_data_files("rapidocr_onnxruntime") + [
     ("ikon.ico", "."),
     ("sablonlar/resmi/*.pdf", "sablonlar/resmi"),
     ("sablonlar/LiberationSans-Regular.ttf", "sablonlar"),
@@ -9,8 +11,9 @@ datas = [
 a = Analysis(
     ["app.py"],
     datas=datas,
-    hiddenimports=["asme", "cikar", "form_esleme", "form_katalog", "formlar", "kurallar", "model", "pdfmetin"],
-    excludes=["matplotlib", "numpy", "PIL"],
+    hiddenimports=["asme", "cikar", "compress", "form_esleme", "form_katalog", "formlar", "kurallar", "model", "ocr",
+                   "pdfmetin", "rapidocr_onnxruntime", "onnxruntime", "cv2", "pyclipper", "shapely", "yaml"],
+    excludes=["matplotlib", "pandas", "scipy", "IPython", "notebook"],
 )
 pyz = PYZ(a.pure)
 exe = EXE(

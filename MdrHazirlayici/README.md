@@ -87,7 +87,25 @@ SERIAL NO). Çizim numarası dosya adından da alınır (`DHB-4671-01-01-1100-R4
 Hesap raporu: MAWP, tasarım basıncı/sıcaklığı, MDMT, hidrostatik test basıncı, en düşük gerilme oranı (LSR), darbe testi muafiyeti,
 WRC 537/297, ASCE 7 rüzgar/deprem, AISC ayak hesabı.
 
-Taranmış (resim) PDF'lerde metin yoktur; CAD'den vektörel PDF alın.
+**COMPRESS (Codeware) hesap raporu** özel olarak okunur. Raporun ilk sayfalarındaki özet tablolar doğrudan tablodan alınır ve
+çizimden OCR ile okunan değerlere göre önceliklidir:
+
+- Nozzle Schedule ve Nozzle Summary: işaret, amaç, NPS, sınıf, flanş tipi, malzeme, tn, korozyon payı, takviye, kör flanş.
+- Chamber Summary: MAWP, MAEP, MDMT.
+- Settings Summary: lethal servis, Code Case (Yes/No), UG-116(e) RT, PWHT, test basıncı.
+- Radiography Summary, Thickness Summary (her kurs ayrı satır), Material Summary, Weight Summary (kapasite), Hydrostatic Test,
+  Foundation Load Summary (semer sayısı).
+- Kafa sayfaları: elips oranı, Category A dikişleri.
+
+Raporun arkasına eklenmiş ikinci bir hesap (ör. COIL) ana kap için kullanılmaz; Kontroller sekmesinde bildirilir.
+Çizimle hesap farklıysa alanın yanında uyarı çıkar.
+
+**Yazıları çizgiye çevrilmiş çizimler** (AutoCAD SHX yazı tipi; PDF'te metin seçilemez) OCR ile okunur (RapidOCR, internet
+gerekmez). Sayfa 300 dpi resme çevrilir, yazı yönüne göre döndürülür ve karo karo okunur; ilerleme çubuğunda karo sayısı görünür.
+A1 sayfa başına yaklaşık 10-25 saniye sürer. "Çizgiye çevrilmiş yazıları OCR ile oku" kutusuyla kapatılabilir. Daha hızlı ve
+kesin sonuç için AutoCAD'de PDF almadan önce `PDFSHX` değişkenini 1 yapın; yazılar aranabilir metin olarak kalır.
+
+Taranmış (resim) PDF'ler de OCR ile okunur; ancak en iyi sonuç CAD'den alınan vektörel PDF'le elde edilir.
 
 ## Geliştirici
 

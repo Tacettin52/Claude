@@ -218,9 +218,13 @@ class Esleyici:
                     self.koy(a, "N/A", self._madde(a))
                 elif "test temperature" in e:
                     dt = p.get("darbe_testi")
-                    self.koy(a, "N/A" if dt.lower().startswith("no") or not dt else "See Remarks", self._madde(a))
+                    m = re.search(r"\bat\s*(-?\d+(?:[.,]\d+)?\s*°\s*[CF])", dt)
+                    self.koy(a, "N/A" if dt.lower().startswith("no") or not dt else
+                             asme.ondalik(m.group(1), self.d.ayirici) if m else "See Remarks", self._madde(a))
                 else:
                     dt = p.get("darbe_testi") or "-"
+                    # sıcaklık ayrı alana yazılır: "... at -18 °C" kısmını at
+                    dt = re.sub(r"\s*\bat\s*-?\d+(?:[.,]\d+)?\s*°\s*[CF]\b", "", dt)
                     if not self.d.sigar(a.ad, dt):
                         dt = "No (see Remarks)" if dt.lower().startswith("no") else "Yes (see Remarks)"
                     self.koy(a, dt, self._madde(a), "Impact test")
@@ -367,6 +371,9 @@ class Esleyici:
         return sonuc
 
     def _kabuk(self, satirlar):
+        kurslar = self.p.bilgiler.get("kurslar") or []
+        if len(kurslar) > 1 and len(satirlar) > 1:
+            return self._kabuk_kurslar(satirlar, kurslar)
         v = self.v
         n = self.p.get("kurs_sayisi")
         tek = {"no": lambda: f"1-{n}" if n.isdigit() and int(n) > 1 else "1",
@@ -384,6 +391,43 @@ class Esleyici:
             else:
                 continue
             self.koy(a, metin, self._madde(a), f"Shell {_n(a.ust_sutun)} {_n(a.sutun)}".replace("  ", " "))
+
+    def _kabuk_kurslar(self, satirlar, kurslar):
+        """Her gövde kursu (course) ayrı satıra; satır yetmezse son satır 'See U-4', kalanlar U-4'e."""
+        v, f = self.v, (lambda x: asme.ondalik(x, self.d.ayirici) if x else "-")
+        satir_nolari = sorted(satirlar)
+        tasma = len(kurslar) > len(satir_nolari)
+        dikis = {"type": "dikis", "full": "rt", "eff": "e"}
+        alan = {"no": "no", "diameter": "cap", "length": "boy", "nom": "kalinlik", "corr": "ca"}
+        for i, no in enumerate(satir_nolari):
+            k = kurslar[i] if i < len(kurslar) else None
+            son_tasma = tasma and i == len(satir_nolari) - 1
+            for a, s, j in self._sira_ekle(satirlar[no]):
+                if son_tasma:
+                    self.d.u1a[a.ad] = "See U-4" if s == "no" else ""
+                    continue
+                if k is None:
+                    if i == len(kurslar):        # ilk boş satır
+                        self.d.u1a[a.ad] = "-"
+                    continue
+                if s.startswith("spec") or s == "material":
+                    metin = k.get("malzeme") or v("kabuk_malzeme")
+                elif s in dikis:
+                    metin = v(f"{'boy' if j == 0 else 'cevre'}_{dikis[s]}")
+                elif s in alan:
+                    metin = f(k.get(alan[s], ""))
+                elif s == "temp":
+                    metin = v("isil_islem_sicaklik")
+                elif s == "time":
+                    metin = v("isil_islem_sure")
+                else:
+                    continue
+                self.koy(a, metin, self._madde(a), f"Shell course {k.get('no')} {_n(a.sutun)}")
+        if tasma:
+            bolum = satirlar[satir_nolari[0]][0].bolum
+            for k in kurslar[len(satir_nolari) - 1:]:
+                self.d.u4.append([f"Line {bolum}", f"Shell course {k['no']}: diameter {f(k['cap'])}, length {f(k['boy'])}, "
+                                  f"{k['malzeme']}, nom. thk. {f(k['kalinlik'])}, corr. {f(k['ca'])}"])
 
     _KAFA = [("location", "yer"), ("min", "min"), ("corr", "ca"), ("crown", "crown"), ("knuckle", "knuckle"),
              ("elliptical", "elips"), ("ratio", "elips"), ("conical", "koni"), ("apex", "koni"), ("hemis", "yarikure"),
@@ -489,6 +533,10 @@ class Esleyici:
                     metin = asme.ondalik(metin, self.d.ayirici)
                 if self.d.sigar(a.ad, metin):
                     self.d.u1a[a.ad] = metin
+                elif an == "amac" and self.d.sigar(a.ad, ", ".join(g["isaretler"])):
+                    # amaç sığmıyorsa yalnız işaretler; amaç U-4'e
+                    self.d.u1a[a.ad] = ", ".join(g["isaretler"])
+                    self.d.u4.append([madde, f"{metin}"])
                 else:
                     self.d.u1a[a.ad] = "See U-4"
                     if not (an == "tip" and not g.get("ozel_tip")):

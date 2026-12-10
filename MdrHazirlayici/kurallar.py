@@ -200,6 +200,8 @@ def kontroller(p: Proje) -> list[tuple[str, str, str]]:
     for an in ZORUNLU:
         if not p.get(an):
             ekle("HATA", "UG-120 / W-3" + (f" {_w3(an)}" if _w3(an) else ""), f"Boş: {ALAN_ADI[an]}")
+    for m in p.bilgiler.get("okuma_mesajlari", []):
+        ekle("TAMAM" if m.startswith("COMPRESS nozul listesi") else "UYARI", "Okuma", m)
     for an, d in p.alanlar.items():
         if d.uyari and an in ALAN_ADI:
             ekle("UYARI", "Çizim/hesap", f"{ALAN_ADI[an]}: {d.uyari}")
@@ -286,8 +288,10 @@ def kontroller(p: Proje) -> list[tuple[str, str, str]]:
             ekle("UYARI", "W-3 (42)-(46)", f"Nozul {n.isaret}: eksik {', '.join(eksik)}.")
         if n.boyut and not n.muayene and not asme.nps_bul(n.boyut):
             ekle("UYARI", "W-3 (42)", f"Nozul {n.isaret}: boyut NPS (DN) olarak yazılmalı ('{n.boyut}').")
-        if not n.baglanti_nozul:
-            ekle("UYARI", "W-3 (48)", f"Nozul {n.isaret}: bağlantı detayı (ör. UW-16.1 skeç no) yok.")
+    detaysiz = [n.isaret for n in p.nozullar if not n.baglanti_nozul]
+    if detaysiz:
+        ekle("UYARI", "W-3 (48)", f"Nozul bağlantı detayı (ör. UW-16.1 skeç no) yok: {', '.join(detaysiz)}. "
+             "'Nozullar' sekmesinden girin.")
     # UG-46 muayene açıklığı
     cap = asme.uzunluk_mm(p.get("kabuk_cap"))
     mu = [z for z in p.nozullar if z.muayene]
@@ -296,7 +300,13 @@ def kontroller(p: Proje) -> list[tuple[str, str, str]]:
     elif cap and 300 < cap <= 900 and not mu:
         ekle("UYARI", "UG-46(f)", "Muayene açıklığı işaretlenmemiş (manhole / handhole / tapalı açıklık).")
     for z in mu:
-        d = asme.uzunluk_mm(z.boyut)
+        nps = asme.nps_bul(z.boyut)
+        if nps:   # NPS: iç çap = boru dış çapı - 2 x kalınlık (B36.10 dış çap)
+            od = asme.nps_od_mm(nps)
+            t = asme.uzunluk_mm(z.kalinlik) or 0
+            d = od - 2 * t if od else None
+        else:
+            d = asme.uzunluk_mm(z.boyut)
         if cap and cap > 900 and d and d < 400 and not re.search(r"x|×", z.boyut):
             ekle("HATA", "UG-46(g)(1)", f"{z.isaret}: dairesel adam deliği iç çapı en az 400 mm olmalı ({d:g} mm).")
     # (53) kapaklar

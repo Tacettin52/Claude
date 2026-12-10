@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from dataclasses import dataclass, field
 
 import pymupdf
+
+import ocr
 
 
 @dataclass
@@ -40,6 +43,9 @@ class Belge:
     satirlar: list[Satir] = field(default_factory=list)
     hata: str = ""
     metinsiz_sayfa: int = 0
+    ocr_sayfa: int = 0          # OCR ile okunan sayfa sayısı
+    ocr_sure: float = 0.0
+    ocr_hata: str = ""
 
     @property
     def ad(self) -> str:
@@ -85,8 +91,40 @@ def _satirlara_ayir(kelimeler, sayfa_no: int) -> list[Satir]:
     return satirlar
 
 
-def oku(yol: str, tur: str, ilerleme=None) -> Belge:
-    """ilerleme(sayfa_index, sayfa_sayisi) her sayfadan sonra çağrılır."""
+def _kelimeler(sayfa):
+    """Kelimeleri yazı yönüne göre üç gruba ayırır ve her grubu yatay okunacak şekilde döndürür.
+
+    Yön, PyMuPDF'in satır yön vektöründen (dir) alınır; böylece "NO" gibi kısa kelimeler de
+    ait oldukları dikey satıra girer. dir=(0,1): yukarıdan aşağı, dir=(0,-1): aşağıdan yukarı okunur.
+    """
+    tp = sayfa.get_textpage(flags=pymupdf.TEXT_DEHYPHENATE)
+    yonler = {}
+    for blk in sayfa.get_text("dict", textpage=tp)["blocks"]:
+        if blk.get("type", 0) != 0:
+            continue
+        for li, ln in enumerate(blk.get("lines", [])):
+            yonler[(blk.get("number"), li)] = ln.get("dir", (1, 0))
+    yatay, asagi, yukari = [], [], []
+    for x0, y0, x1, y1, w, bn, ln, *_ in sayfa.get_text("words", textpage=tp):
+        w = w.strip()
+        if not w:
+            continue
+        dx, dy = yonler.get((bn, ln), (1, 0))
+        if abs(dy) > 0.9 and dy > 0:
+            asagi.append((y0, -x1, y1, -x0, w))
+        elif abs(dy) > 0.9:
+            yukari.append((-y1, x0, -y0, x1, w))
+        elif abs(dx) < 0.1 and (x1 - x0) < (y1 - y0) * 0.5 and len(w) > 2:   # yön bilgisi yoksa
+            yukari.append((-y1, x0, -y0, x1, w))
+        else:
+            yatay.append((x0, y0, x1, y1, w))
+    return yatay, asagi, yukari
+
+
+def oku(yol: str, tur: str, ilerleme=None, ocr_kullan: bool = True) -> Belge:
+    """ilerleme(biten_sayfa, sayfa_sayisi, ek_bilgi="") her sayfadan (OCR'da her karodan) sonra çağrılır.
+
+    Yazıları çizgiye çevrilmiş çizim sayfaları (AutoCAD SHX) ocr_kullan açıksa OCR ile okunur."""
     b = Belge(yol, tur)
     try:
         doc = pymupdf.open(yol)
@@ -99,27 +137,40 @@ def oku(yol: str, tur: str, ilerleme=None) -> Belge:
             return b
         b.sayfa_sayisi = doc.page_count
         for i, sayfa in enumerate(doc):
-            yatay, dikey = [], []
-            for x0, y0, x1, y1, w, *_ in sayfa.get_text("words", flags=pymupdf.TEXT_DEHYPHENATE):
-                w = w.strip()
-                if not w:
-                    continue
-                # dikey yazı: kutu dar ve uzunsa
-                if (x1 - x0) < (y1 - y0) * 0.5 and len(w) > 2:
-                    dikey.append((-y1, x0, -y0, x1, w))
+            yatay, asagi, yukari = _kelimeler(sayfa)
+            if ocr_kullan and tur == "cizim" and ocr.gerekli_mi(sayfa, len(yatay) + len(asagi) + len(yukari)):
+                if ocr.kullanilabilir():
+                    def karo(k, n, i=i):
+                        if ilerleme:
+                            ilerleme(i + k / (n + 1), doc.page_count, f"OCR karo {k}/{n}")
+                    t0 = time.time()
+                    ocr_kelime = ocr.sayfa_oku(sayfa, karo)
+                    b.ocr_sayfa += 1
+                    b.ocr_sure += time.time() - t0
+                    b.satirlar += [s for s in _satirlara_ayir(ocr_kelime, i) if _ocr_temiz(s)]
                 else:
-                    yatay.append((x0, y0, x1, y1, w))
-            if not yatay and not dikey:
+                    b.ocr_hata = ocr.hata()
+            if not yatay and not asagi and not yukari and not b.ocr_sayfa:
                 b.metinsiz_sayfa += 1
             b.satirlar += _satirlara_ayir(yatay, i)
-            b.satirlar += _satirlara_ayir(dikey, i)
+            b.satirlar += _satirlara_ayir(asagi, i)
+            b.satirlar += _satirlara_ayir(yukari, i)
             if ilerleme:
-                ilerleme(i + 1, doc.page_count)
+                ilerleme(i + 1, doc.page_count, "")
     return b
 
 
+def _ocr_temiz(s: Satir) -> bool:
+    """Tek karakterlik / yalnız işaret içeren OCR gürültüsünü at."""
+    for h in s.hucreler:
+        h.metin = h.metin.replace("℃", "°C").replace("（", "(").replace("）", ")").replace("一", "-")
+        # OCR'nin rakam yanındaki O harfi: "9OO°C" -> "900°C"
+        h.metin = re.sub(r"(?<=\d)[Oo]+(?=\s*(?:°|MM\b|mm\b|$|\s))", lambda m: "0" * len(m.group()), h.metin)
+    return any(len(h.metin.strip()) > 1 for h in s.hucreler)
+
+
 _TR = str.maketrans({"İ": "I", "ı": "i", "Ş": "S", "ş": "s", "Ğ": "G", "ğ": "g", "Ü": "U", "ü": "u",
-                     "Ö": "O", "ö": "o", "Ç": "C", "ç": "c", "º": "°", "˚": "°", "–": "-", "—": "-",
+                     "Ö": "O", "ö": "o", "Ç": "C", "ç": "c", "º": "°", "˚": "°", "℃": "°C", "–": "-", "—": "-",
                      "’": "'", "“": '"', "”": '"', " ": " "})
 
 

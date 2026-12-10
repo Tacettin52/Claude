@@ -3,6 +3,8 @@ import os
 import sys
 import tempfile
 
+import pymupdf
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asme  # noqa: E402
 import cikar  # noqa: E402
@@ -84,7 +86,6 @@ with tempfile.TemporaryDirectory() as k:
         p.set(kk, v, "ayar")
     d = formlar.Doldurucu(p)
     dosyalar = d.yaz(k)
-    import pymupdf
     metin = ""
     for x in dosyalar:
         with pymupdf.open(x) as doc:
@@ -147,6 +148,53 @@ with tempfile.TemporaryDirectory() as k:
     with pymupdf.open(d.yaz(os.path.join(k, "elle"))[0]) as doc:
         esit("U-1 elle değer", "ELLE-DEGER" in doc[0].get_text(), True)
     p.bilgiler["elle_alanlar"] = {}
+
+# --- COMPRESS yardımcıları ve yanlış pozitifler (gerçek çizim/hesapta görülen durumlar)
+import compress  # noqa: E402
+esit("COMPRESS RT", compress._rt_tip("Full UW-11(a) / Type 1"), ("Full", "Type 1"))
+esit("COMPRESS A105", compress._malz("A105"), "SA-105")
+esit("COMPRESS boru", compress._malz("SA-106 B Smls Pipe"), "SA-106 Gr. B")
+esit("COMPRESS NPS", compress._nps("NPS 1 1/2 Class 300 LWN A105"), "1-1/2")
+esit("COMPRESS birim", compress._esdeger("0.6276 MPa", "6.4 kg/cm²"), True)
+with tempfile.TemporaryDirectory() as k:
+    doc = pymupdf.open()
+    pg = doc.new_page(width=600, height=600)
+    pg.insert_text((100, 300), "SOUR SERVICE", fontsize=9, rotate=90)      # aşağıdan yukarı okunur
+    pg.insert_text((100, 100), "NO", fontsize=9, rotate=90)
+    pg.insert_text((300, 100), "LETHAL SERVICE", fontsize=9, rotate=270)   # yukarıdan aşağı (gerçek çizimdeki gibi)
+    pg.insert_text((300, 300), "NO", fontsize=9, rotate=270)
+    pg.insert_text((50, 560), "Use Code Case 2901-1", fontsize=9)
+    pg.insert_text((250, 560), "No", fontsize=9)
+    pg.insert_text((50, 580), "Supports: 2 saddles - CONNECTION FOR VERTICAL PUMP", fontsize=9)
+    yol = os.path.join(k, "dikey.pdf")
+    doc.save(yol)
+    b = pdfmetin.oku(yol, "cizim")
+    metinler = [pdfmetin.sade(x.metin) for x in b.satirlar]
+    esit("dikey yazı (yukarıdan aşağı)", any("LETHAL SERVICE" in t and t.endswith("NO") for t in metinler), True)
+    esit("dikey yazı (aşağıdan yukarı)", any("SOUR SERVICE" in t and t.endswith("NO") for t in metinler), True)
+    pp = cikar.cikar([b])
+    esit("LETHAL SERVICE NO -> lethal değil", pp.get("ozel_servis"), "")
+    esit("'Use Code Case ... No' -> code case yok", pp.get("code_case"), "")
+    esit("'vertical pump' -> konum", pp.get("konum"), "Horizontal")
+
+# --- gövde kursları ayrı satırlarda (U-1), fazlası U-4'e
+p2 = Proje()
+p2.set("seri_no", "4671-01-01", "t")
+p2.set("kurs_sayisi", "5", "t")
+p2.bilgiler["kurslar"] = [{"no": str(i), "cap": "2100 mm ID", "boy": f"{1000 + i * 111} mm", "malzeme": "SA-516 Gr. 70",
+                           "kalinlik": "12 mm", "ca": "3 mm"} for i in range(1, 6)]
+with tempfile.TemporaryDirectory() as k:
+    ys = formlar.Doldurucu(p2, ".", "U-1").yaz(k)
+    with pymupdf.open(ys[0]) as doc:
+        t1 = doc[0].get_text()
+    u4 = ""
+    for y in ys[1:]:
+        with pymupdf.open(y) as doc:
+            u4 += "".join(pg.get_text() for pg in doc)
+    esit("U-1 kurs 1 boyu", "1111 mm" in t1, True)
+    esit("U-1 kurs 2 boyu", "1222 mm" in t1, True)
+    esit("U-1 taşan kurslar 'See U-4'", "See U-4" in t1, True)
+    esit("U-4 kurs 5", "Shell course 5" in u4, True)
 
 print("\nSONUÇ:", "BAŞARILI" if not hata else f"{hata} HATA")
 sys.exit(1 if hata else 0)
