@@ -25,8 +25,8 @@ def kaynak_yolu(*parca) -> str:
 
 
 def yazi_tipi() -> str:
-    for y in (os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "arial.ttf"),
-              kaynak_yolu("sablonlar", "LiberationSans-Regular.ttf"),
+    # Arial ile aynı ölçülerdeki gömülü yazı tipi: her makinede aynı çıktı ve aranabilir metin
+    for y in (kaynak_yolu("sablonlar", "LiberationSans-Regular.ttf"),
               "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
               "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
         if os.path.exists(y):

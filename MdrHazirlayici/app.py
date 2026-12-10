@@ -753,7 +753,10 @@ def oztest(klasor: str, cikti: str) -> int:
         hata += not ok
         satirlar.append(f"{'TAMAM' if ok else 'HATA '} nozul sayısı {len(p.nozullar)} (beklenen 13)")
         import pymupdf
-        metin = "".join(pg.get_text() for x in dosyalar for pg in pymupdf.open(x))
+        metin = ""
+        for x in dosyalar:
+            with pymupdf.open(x) as doc:
+                metin += "".join(pg.get_text() for pg in doc)
         for aranan in ("SA-516 Gr. 70", "0.628 MPa", "NPS 2 (DN 50)", "UW-16.1(d)", "(07/25)", "Line 12"):
             ok = aranan in metin
             hata += not ok

@@ -85,15 +85,18 @@ with tempfile.TemporaryDirectory() as k:
     d = formlar.Doldurucu(p)
     dosyalar = d.yaz(k)
     import pymupdf
-    metin = "".join(pg.get_text() for x in dosyalar for pg in pymupdf.open(x))
+    metin = ""
+    for x in dosyalar:
+        with pymupdf.open(x) as doc:
+            metin += "".join(pg.get_text() for pg in doc)
     for aranan in ("İMALATÇI A.Ş.", "SA-516 Gr. 70", "NPS 2 (DN 50)", "Type 1", "0.988 MPa (Hydro)",
                    "UW-16.1(d)", "Inspector's employer", "(07/25)", "UG-46(f)(3)", "WRC 537", "ASCE 7-22"):
         esit(f"PDF içinde '{aranan}'", aranan in metin, True)
     esit("çıktı dosyası", [os.path.basename(x) for x in dosyalar], ["MDR_4671-01-01_U-1A.pdf", "MDR_4671-01-01_U-4.pdf"])
     dosyalar = formlar.Doldurucu(p, ",").yaz(k, duzenlenebilir=True, birlestir=True)
-    doc = pymupdf.open(dosyalar[0])
-    esit("birleşik sayfa sayısı", doc.page_count, 3)
-    esit("düzenlenebilir alan", any(w.field_value == "0,628 MPa" for w in doc[0].widgets()), True)
+    with pymupdf.open(dosyalar[0]) as doc:
+        esit("birleşik sayfa sayısı", doc.page_count, 3)
+        esit("düzenlenebilir alan", any(w.field_value == "0,628 MPa" for w in doc[0].widgets()), True)
 
 print("\nSONUÇ:", "BAŞARILI" if not hata else f"{hata} HATA")
 sys.exit(1 if hata else 0)
