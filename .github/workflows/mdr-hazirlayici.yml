@@ -1,0 +1,93 @@
+name: MDR Hazirlayici EXE
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "MdrHazirlayici/**"
+      - ".github/workflows/mdr-hazirlayici.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+
+defaults:
+  run:
+    working-directory: MdrHazirlayici
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Kutuphaneleri kur
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Testler
+        run: python test_mdr.py
+
+      - name: Oz test (Python)
+        shell: pwsh
+        run: |
+          python app.py --oztest ornekler oztest_py.txt
+          $kod = $LASTEXITCODE
+          Get-Content oztest_py.txt
+          if ($kod -ne 0) { throw "Oz test basarisiz" }
+
+      - name: EXE olustur
+        run: pyinstaller --noconfirm --clean MdrHazirlayici.spec
+
+      - name: EXE oz testi
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\MdrHazirlayici.exe -ArgumentList "--oztest", "$PWD\ornekler", "$PWD\oztest_exe.txt" -PassThru -Wait
+          Get-Content oztest_exe.txt
+          if ($p.ExitCode -ne 0) { throw "EXE oz testi basarisiz (kod $($p.ExitCode))" }
+
+      - name: EXE pencereli deneme (oku + MDR olustur)
+        shell: pwsh
+        run: |
+          $o = "$PWD\ornekler"
+          $c = "$env:RUNNER_TEMP\mdr_cikti"
+          $s = "$env:RUNNER_TEMP\mdr_sonuc.json"
+          $cizim = "$o\DHB-4671-01-01-1100-R4.pdf;$o\DHB-4671-01-01-1200-R2.pdf"
+          $p = Start-Process -FilePath dist\MdrHazirlayici.exe -ArgumentList "--otomatik", "`"$cizim`"", "`"$o\4671-01-01_Hesap_Raporu.pdf`"", "`"$c`"", "`"$s`"" -PassThru
+          if (-not $p.WaitForExit(180000)) { Stop-Process -Id $p.Id -Force; throw "Program zamaninda bitmedi" }
+          Get-Content "$env:APPDATA\MdrHazirlayici\gunluk.txt" -ErrorAction SilentlyContinue
+          $r = Get-Content $s -Raw | ConvertFrom-Json
+          Write-Host "Basarili: $($r.basarili)  Nozul: $($r.nozul_sayisi)  Durum: $($r.durum)"
+          Get-ChildItem $c | Format-Table Name, Length
+          if (-not $r.basarili) { throw "Pencereli deneme basarisiz: $($r.hata)" }
+          if ($r.nozul_sayisi -ne 13) { throw "Nozul sayisi beklenen 13, bulunan $($r.nozul_sayisi)" }
+          if (-not (Test-Path "$c\MDR_4671-01-01_U-1A.pdf")) { throw "U-1A olusmadi" }
+          if (-not (Test-Path "$c\MDR_4671-01-01_U-4.pdf")) { throw "U-4 olusmadi" }
+
+      - name: Artifact olarak yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: MdrHazirlayici
+          path: MdrHazirlayici/dist/MdrHazirlayici.exe
+
+      - name: Release olarak yayinla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mdr-hazirlayici-${{ github.run_number }}
+          name: MDR Hazirlayici - surum ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            Indir: **MdrHazirlayici.exe** (asagida, Assets). Kurulum gerekmez; cift tiklayin.
+            ASME BPVC VIII-1 2025 - Form U-1A ve Form U-4 MDR hazirlar.
+            Degisiklik: ${{ github.event.head_commit.message }}
+          files: MdrHazirlayici/dist/MdrHazirlayici.exe
+          make_latest: false

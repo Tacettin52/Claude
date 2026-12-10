@@ -6,6 +6,8 @@ on:
     paths-ignore:
       - "PdfIsimlendirici/**"
       - ".github/workflows/pdf-isimlendirici.yml"
+      - "MdrHazirlayici/**"
+      - ".github/workflows/mdr-hazirlayici.yml"
   workflow_dispatch:
 
 permissions:

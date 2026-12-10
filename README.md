@@ -1,5 +1,7 @@
 # Kaynak Haritası & Kaynak Listesi
 
+> **Bu depodaki diğer programlar:** [MDR Hazırlayıcı](MdrHazirlayici/README.md) (ASME VIII-1 Form U-1A / U-4) · [PDF İsimlendirici](PdfIsimlendirici/README.md)
+
 **Hazır program (.exe):** [Releases sayfasından son sürümü indirin](https://github.com/Tacettin52/Claude/releases/latest). Sayfadaki **Assets** bölümünden `KaynakHaritasi.exe` dosyasını alıp çift tıklayın; kurulum gerekmez.
 
 Her güncellemede GitHub, programı Windows'ta otomatik olarak derler ve yeni bir sürüm olarak yayınlar.
