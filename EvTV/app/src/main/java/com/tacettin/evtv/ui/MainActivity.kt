@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import coil.compose.AsyncImage
 import com.tacettin.evtv.data.Depo
+import com.tacettin.evtv.data.Kamera
 import com.tacettin.evtv.data.Kanal
 import com.tacettin.evtv.data.Kaynak
 import kotlinx.coroutines.launch
@@ -95,13 +96,21 @@ class MainActivity : ComponentActivity() {
         Depo.baslat(this)
         val ob = Depo.durum.value.onbellek
         val eski = System.currentTimeMillis() - ob.guncellemeZamani > 3 * 60 * 60 * 1000L
-        if (ob.kanallar.isEmpty() || eski) lifecycleScope.launch { Depo.guncelle() }
+        if (ob.kanallar.isEmpty() || ob.kameralar.isEmpty() || eski) lifecycleScope.launch { Depo.guncelle() }
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Vurgu, background = Arka, surface = Kart)) {
-                Box(Modifier.fillMaxSize().background(Arka)) { AnaEkran(::oynat) }
+                Box(Modifier.fillMaxSize().background(Arka)) { AnaEkran(::oynat, ::kameraAc) }
             }
         }
+    }
+
+    private fun kameraAc(k: Kamera) {
+        startActivity(
+            Intent(this, KameraActivity::class.java)
+                .putExtra(KameraActivity.URL, k.url)
+                .putExtra(KameraActivity.AD, "${k.sehir} • ${k.ad}")
+        )
     }
 
     private fun oynat(kanal: Kanal, liste: List<Kanal>) {
@@ -114,7 +123,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit) {
+private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit, kameraAc: (Kamera) -> Unit) {
     val durum by Depo.durum.collectAsStateWithLifecycle()
     val favoriler by Depo.favoriler.collectAsStateWithLifecycle()
     var ayarlar by rememberSaveable { mutableStateOf(false) }
@@ -133,6 +142,7 @@ private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit) {
     }
 
     val ob = durum.onbellek
+    var bolum by rememberSaveable { mutableStateOf("TV") }
     var arama by rememberSaveable { mutableStateOf("") }
     var secili by rememberSaveable { mutableStateOf(if (favoriler.isNotEmpty()) "Favoriler" else "Tümü") }
 
@@ -174,6 +184,15 @@ private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit) {
 
         DurumSatiri(durum.calisiyor, durum.mesaj, durum.ilerleme, ob.guncellemeZamani)
 
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            FilterChip(selected = bolum == "TV", onClick = { bolum = "TV" }, label = { Text("📺 TV Kanalları") })
+            FilterChip(selected = bolum == "KAMERA", onClick = { bolum = "KAMERA" }, label = { Text("🎥 Şehir Kameraları") })
+        }
+
+        if (bolum == "KAMERA") {
+            KameraBolumu(ob, arama, oluGizle, kameraAc)
+        } else {
+
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
             items(kategoriler) { k ->
                 FilterChip(
@@ -213,6 +232,76 @@ private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit) {
                 }
             }
         }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun KameraBolumu(ob: com.tacettin.evtv.data.Onbellek, arama: String, oluGizle: Boolean, ac: (Kamera) -> Unit) {
+    var ulke by rememberSaveable { mutableStateOf("Türkiye") }
+    val ulkeler = listOf("Tümü") + ob.kameralar.groupingBy { it.ulke }.eachCount().entries
+        .sortedWith(compareBy<Map.Entry<String, Int>> { if (it.key == "Türkiye") 0 else 1 }.thenByDescending { it.value })
+        .map { it.key }
+    val gorunen = ob.kameralar
+        .filter { !oluGizle || Depo.kameraCalisiyor(it, ob.kameraSaglik) }
+        .filter { ulke == "Tümü" || it.ulke == ulke }
+        .filter {
+            val a = arama.trim()
+            a.isEmpty() || it.ad.contains(a, true) || it.sehir.contains(a, true) || it.ulke.contains(a, true)
+        }
+    Column {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+            items(ulkeler) { u ->
+                FilterChip(selected = u == ulke, onClick = { ulke = u }, label = { Text(u) })
+            }
+        }
+        if (gorunen.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    if (ob.kameralar.isEmpty()) "Kamera listesi henüz indirilmedi. Yenile tuşuna bas." else "Bu filtrede kamera yok.",
+                    color = Color.LightGray, textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(180.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(gorunen, key = { it.url }) { k ->
+                    KameraKarti(k, Depo.kameraCalisiyor(k, ob.kameraSaglik)) { ac(k) }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun KameraKarti(k: Kamera, calisiyor: Boolean, tikla: () -> Unit) {
+    var odak by remember { mutableStateOf(false) }
+    Column(
+        Modifier
+            .scale(if (odak) 1.05f else 1f)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Kart)
+            .border(3.dp, if (odak) Vurgu else Color.Transparent, RoundedCornerShape(12.dp))
+            .onFocusChanged { odak = it.isFocused }
+            .combinedClickable(onClick = tikla)
+            .alpha(if (calisiyor) 1f else 0.4f)
+            .padding(12.dp),
+    ) {
+        Text(k.sehir, color = Vurgu, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            k.ad, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(42.dp),
+        )
+        Text(
+            if (calisiyor) "🎥 ${k.ulke}" else "sayfa açılmıyor",
+            color = if (calisiyor) Color.Gray else Color(0xFFEF9A9A), fontSize = 11.sp,
+        )
     }
 }
 

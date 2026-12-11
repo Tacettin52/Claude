@@ -40,6 +40,7 @@ object Depo {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private lateinit var dizin: File
+    private lateinit var appContext: Context
     private lateinit var prefs: SharedPreferences
     private val kilit = Mutex()
 
@@ -64,7 +65,8 @@ object Depo {
 
     fun baslat(context: Context) {
         if (::dizin.isInitialized) return
-        dizin = context.applicationContext.filesDir
+        appContext = context.applicationContext
+        dizin = appContext.filesDir
         prefs = context.applicationContext.getSharedPreferences("evtv", Context.MODE_PRIVATE)
         _favoriler.value = prefs.getStringSet("favoriler", emptySet())!!.toSet()
         val dosya = File(dizin, "onbellek.json")
@@ -123,12 +125,13 @@ object Depo {
                 val kanallar = birlestir(kayitlar)
                 var ob = _durum.value.onbellek.copy(
                     kanallar = kanallar,
+                    kameralar = kameraListesi(),
                     guncellemeZamani = System.currentTimeMillis(),
                 )
                 kaydet(ob)
                 _durum.update { it.copy(onbellek = ob) }
 
-                if (kontrol) ob = yayinlariDene(ob)
+                if (kontrol) ob = kameralariDene(yayinlariDene(ob))
                 val calisan = ob.kanallar.count { calisiyorMu(it, ob.saglik) }
                 val hataMesaji = if (hatali.isEmpty()) "" else " • İndirilemeyen: ${hatali.joinToString()}"
                 _durum.update {
@@ -160,6 +163,50 @@ object Depo {
 
     private fun ozet(s: String): String =
         MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(12)
+
+    // ---------- Kameralar ----------
+
+    private fun kameraListesi(): List<Kamera> {
+        val metin = runCatching {
+            val istek = Request.Builder().url(KAMERA_LISTESI_URL).header("User-Agent", VARSAYILAN_UA).build()
+            http.newCall(istek).execute().use { c ->
+                if (c.isSuccessful) c.body?.string()?.also { File(dizin, "kameralar.json").writeText(it) } else null
+            }
+        }.getOrNull()
+            ?: File(dizin, "kameralar.json").takeIf { it.exists() }?.readText()
+            ?: runCatching { appContext.assets.open("kameralar.json").bufferedReader().readText() }.getOrNull()
+            ?: return emptyList()
+        return runCatching { json.decodeFromString<List<Kamera>>(metin) }.getOrDefault(emptyList())
+    }
+
+    fun kameraCalisiyor(k: Kamera, s: Map<String, Boolean>): Boolean = s[k.url] != false
+
+    private suspend fun kameralariDene(ob: Onbellek): Onbellek = coroutineScope {
+        if (ob.kameralar.isEmpty()) return@coroutineScope ob
+        _durum.update { it.copy(mesaj = "Kameralar kontrol ediliyor…", ilerleme = 0 to ob.kameralar.size) }
+        val sayac = AtomicInteger(0)
+        val sinir = Semaphore(8)
+        val sonuc = ob.kameralar.map { k ->
+            async(Dispatchers.IO) {
+                val ok = sinir.withPermit {
+                    if (k.tip == "hls") dene(Yayin(k.url, "kamera")) else sayfaAciliyor(k.url)
+                }
+                val n = sayac.incrementAndGet()
+                _durum.update { it.copy(ilerleme = n to ob.kameralar.size) }
+                k.url to ok
+            }
+        }.awaitAll().toMap()
+        val yeni = ob.copy(kameraSaglik = sonuc)
+        kaydet(yeni)
+        _durum.update { it.copy(onbellek = yeni) }
+        yeni
+    }
+
+    private fun sayfaAciliyor(url: String): Boolean = runCatching {
+        val istek = Request.Builder().url(url).header("User-Agent", VARSAYILAN_UA).build()
+        // Bot korumasi (403) sayfa kapali demek degil; sadece bulunamadi / sunucu hatasi sayilir
+        kontrolHttp.newCall(istek).execute().use { it.code != 404 && it.code != 410 && it.code < 500 }
+    }.getOrDefault(false)
 
     // ---------- Birlestirme ----------
 

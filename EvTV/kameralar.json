@@ -1,0 +1,856 @@
+[
+ {
+  "ad": "İBB Turistik Kameralar",
+  "sehir": "İstanbul",
+  "ulke": "Türkiye",
+  "url": "https://istanbuluseyret.ibb.istanbul/en/touristic-cameras",
+  "tip": "web"
+ },
+ {
+  "ad": "Arnavutköy Belediyesi",
+  "sehir": "İstanbul",
+  "ulke": "Türkiye",
+  "url": "https://www.arnavutkoy.bel.tr/canli-yayinlar",
+  "tip": "web"
+ },
+ {
+  "ad": "Kocaeli'yi Seyret (Kartepe, İzmit, Kandıra…)",
+  "sehir": "Kocaeli",
+  "ulke": "Türkiye",
+  "url": "https://kocaeliyiseyret.com/",
+  "tip": "web"
+ },
+ {
+  "ad": "Samsun Büyükşehir Şehir Kameraları",
+  "sehir": "Samsun",
+  "ulke": "Türkiye",
+  "url": "https://samsun.bel.tr/canli-yayinlar",
+  "tip": "web"
+ },
+ {
+  "ad": "Trabzon Büyükşehir (Uzungöl, Boztepe…)",
+  "sehir": "Trabzon",
+  "ulke": "Türkiye",
+  "url": "https://www.trabzon.bel.tr/Web/SehirKameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Kayseri Büyükşehir (Erciyes)",
+  "sehir": "Kayseri",
+  "ulke": "Türkiye",
+  "url": "https://izle.kayseri.bel.tr/",
+  "tip": "web"
+ },
+ {
+  "ad": "Erzurum ve Palandöken",
+  "sehir": "Erzurum",
+  "ulke": "Türkiye",
+  "url": "https://ebb.erzurum.bel.tr/canliyayin.aspx",
+  "tip": "web"
+ },
+ {
+  "ad": "Kahramanmaraş Şehir Kameraları",
+  "sehir": "Kahramanmaraş",
+  "ulke": "Türkiye",
+  "url": "https://kahramanmaras.bel.tr/sehir-kameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Şavşat Belediyesi",
+  "sehir": "Artvin",
+  "ulke": "Türkiye",
+  "url": "https://savsat.bel.tr/canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Zara Belediyesi",
+  "sehir": "Sivas",
+  "ulke": "Türkiye",
+  "url": "https://www.zara.bel.tr/zarayi-canli-izle",
+  "tip": "web"
+ },
+ {
+  "ad": "Kendirli Belediyesi",
+  "sehir": "Kendirli",
+  "ulke": "Türkiye",
+  "url": "https://www.kendirli.bel.tr/icerik/kendirli-canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Playa de Los Cristianos - Tenerife",
+  "sehir": "Santa Cruz De Tenerife",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/canarias/santa-cruz-de-tenerife/playa-los-cristianos.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Trevi Fountain - Rome",
+  "sehir": "Roma",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lazio/roma/fontana-di-trevi.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Milan Cathedral",
+  "sehir": "Milano",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lombardia/milano/duomo-milano.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Piazza San Marco - Venice",
+  "sehir": "Venezia",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/veneto/venezia/piazza-san-marco.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Piazza di Spagna - Rome",
+  "sehir": "Roma",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lazio/roma/piazza-di-spagna.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Venice - Rialto Bridge",
+  "sehir": "Venezia",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/veneto/venezia/rialto-canal-grande.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Jerusalem - Western Wall",
+  "sehir": "Jerusalem",
+  "ulke": "İsrail",
+  "url": "https://www.skylinewebcams.com/en/webcam/israel/jerusalem-district/jerusalem/western-wall.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Rome - Colosseum",
+  "sehir": "Roma",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lazio/roma/roma-colosseo.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Skyline of Shanghai",
+  "sehir": "Shanghai",
+  "ulke": "Çin",
+  "url": "https://www.skylinewebcams.com/en/webcam/china/shanghai/shanghai/skyline-of-shanghai.html",
+  "tip": "web"
+ },
+ {
+  "ad": "New York - Times Square",
+  "sehir": "New York",
+  "ulke": "ABD",
+  "url": "https://www.skylinewebcams.com/en/webcam/united-states/new-york/new-york/times-square.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Puerta del Sol - Tío Pepe",
+  "sehir": "Madrid",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/comunidad-de-madrid/madrid/puerta-del-sol-tio-pepe.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Las Vistas Beach - Tenerife",
+  "sehir": "Santa Cruz De Tenerife",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/canarias/santa-cruz-de-tenerife/playa-las-vistas.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Kenya-Voi Wildlife Lodge Tsavo East National Park",
+  "sehir": "Voi",
+  "ulke": "Kenya",
+  "url": "https://www.skylinewebcams.com/en/webcam/kenya/taita-taveta-county/voi/tsavo-east-national-park.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Sydney",
+  "sehir": "Sydney",
+  "ulke": "Avustralya",
+  "url": "https://www.skylinewebcams.com/en/webcam/australia/new-south-wales/sydney/sydney.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Boccadasse - Genoa",
+  "sehir": "Genova",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/liguria/genova/boccadasse-genova.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Verona Arena",
+  "sehir": "Verona",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/veneto/verona/arena-di-verona.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Florence - Ponte Vecchio",
+  "sehir": "Firenze",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/toscana/firenze/ponte-vecchio.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Cortina d'Ampezzo - Cinque Torri",
+  "sehir": "Belluno",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/veneto/belluno/cortina-d-ampezzo.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Pisa",
+  "sehir": "Pisa",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/toscana/pisa/pisa.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Maldives - Meeru Maldives Beach",
+  "sehir": "Meerufenfushi",
+  "ulke": "Maldivler",
+  "url": "https://www.skylinewebcams.com/en/webcam/maldives/north-male-atoll/meerufenfushi/meeru-island-beach.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Kuredu Island Resort",
+  "sehir": "Kurendhoo",
+  "ulke": "Maldivler",
+  "url": "https://www.skylinewebcams.com/en/webcam/maldives/lhaviyani-atoll/kurendhoo/kuredu-island.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Maldives - Kuredu",
+  "sehir": "Kurendhoo",
+  "ulke": "Maldivler",
+  "url": "https://www.skylinewebcams.com/en/webcam/maldives/lhaviyani-atoll/kurendhoo/maldives-kuredu.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Innichen - South Tyrol",
+  "sehir": "Bolzano",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/trentino-alto-adige/bolzano/san-candido.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Colfosco in Alta Badia - Bolzano",
+  "sehir": "Bolzano",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/trentino-alto-adige/bolzano/colfosco-alta-badia.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Madonna di Campiglio - Trento",
+  "sehir": "Trento",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/trentino-alto-adige/trento/madonna-di-campiglio.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Prague",
+  "sehir": "Prague",
+  "ulke": "Çekya",
+  "url": "https://www.skylinewebcams.com/en/webcam/czech-republic/prague/prague/prague.html",
+  "tip": "web"
+ },
+ {
+  "ad": "New York City Skyline",
+  "sehir": "New York",
+  "ulke": "ABD",
+  "url": "https://www.skylinewebcams.com/en/webcam/united-states/new-york/new-york/new-york-skyline.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Blackpool",
+  "sehir": "Blackpool",
+  "ulke": "Birleşik Krallık",
+  "url": "https://www.skylinewebcams.com/en/webcam/united-kingdom/england/blackpool/blackpool.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Unity of Italy Square - Trieste",
+  "sehir": "Trieste",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/friuli-venezia-giulia/trieste/piazza-unita-italia.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Portugal - Lagos",
+  "sehir": "Lagos",
+  "ulke": "Portekiz",
+  "url": "https://www.skylinewebcams.com/en/webcam/portugal/algarve/lagos/lagos-portugal.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Cusco - Plaza Mayor",
+  "sehir": "Cusco",
+  "ulke": "Peru",
+  "url": "https://www.skylinewebcams.com/en/webcam/peru/cusco/cusco/plaza-mayor.html",
+  "tip": "web"
+ },
+ {
+  "ad": "New York - Empire State Building",
+  "sehir": "New York",
+  "ulke": "ABD",
+  "url": "https://www.skylinewebcams.com/en/webcam/united-states/new-york/new-york/empire-state-building.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Venice - St. Mark's Basin, Riva degli Schiavoni",
+  "sehir": "Venezia",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/veneto/venezia/riva-schiavoni.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Venice - Grand Canal",
+  "sehir": "Venezia",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/veneto/venezia/canal-grande.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Iceland - Jökulsárlón",
+  "sehir": "Hofn",
+  "ulke": "İzlanda",
+  "url": "https://www.skylinewebcams.com/en/webcam/iceland/austurland/hofn/jokulsarlon.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Venice - St. Mark's Basin, San Giorgio Island",
+  "sehir": "Venezia",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/veneto/venezia/san-giorgio.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Madrid - Plaza del Callao",
+  "sehir": "Madrid",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/comunidad-de-madrid/madrid/madrid-plaza-del-callao.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Florence - Santa Maria Novella",
+  "sehir": "Firenze",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/toscana/firenze/firenze-santa-maria-novella.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Piazza Navona - Rome",
+  "sehir": "Roma",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lazio/roma/piazza-navona-roma.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Mexico - Cabo San Lucas",
+  "sehir": "Cabo San Lucas",
+  "ulke": "Meksika",
+  "url": "https://www.skylinewebcams.com/en/webcam/mexico/baja-california-sur/cabo-san-lucas/cabo-san-lucas.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Abetone",
+  "sehir": "Pistoia",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/toscana/pistoia/abetone-ovovia.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Naples - Castel Nuovo Maschio Angioino",
+  "sehir": "Napoli",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/campania/napoli/castel-nuovo-maschio-angioino.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Thessaloniki - Aristotelous Square",
+  "sehir": "Thessaloniki",
+  "ulke": "Yunanistan",
+  "url": "https://www.skylinewebcams.com/en/webcam/ellada/makedonia/thessaloniki/plateia-aristotelous.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Capri",
+  "sehir": "Napoli",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/campania/napoli/capri-skyline.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Playa de Troya - Las Americas - Tenerife",
+  "sehir": "Santa Cruz De Tenerife",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/canarias/santa-cruz-de-tenerife/playa-troya.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Floriana - The Triton Fountain",
+  "sehir": "Floriana",
+  "ulke": "Malta",
+  "url": "https://www.skylinewebcams.com/en/webcam/malta/malta/floriana/the-triton-fountain.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Elba - Cavoli",
+  "sehir": "Isola Elba",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/toscana/isola-elba/isola-elba-cavoli.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Porto Seguro - Praia de Taperapuan",
+  "sehir": "Porto Seguro",
+  "ulke": "Brezilya",
+  "url": "https://www.skylinewebcams.com/en/webcam/brasil/bahia/porto-seguro/praia-de-taperapuan.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Eiffel Tower",
+  "sehir": "Paris",
+  "ulke": "Fransa",
+  "url": "https://www.skylinewebcams.com/en/webcam/france/ile-de-france/paris/tour-eiffel.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Beach of Amalfi",
+  "sehir": "Salerno",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/campania/salerno/spiaggia-di-amalfi.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Etna North",
+  "sehir": "Catania",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/sicilia/catania/vulcano-etna-versante-nord.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Campo de' Fiori - Rome",
+  "sehir": "Roma",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lazio/roma/campo-de-fiori.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Corvara in Badia - Dolomiti",
+  "sehir": "Bolzano",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/trentino-alto-adige/bolzano/corvara-in-badia-dolomiti.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Las Vegas",
+  "sehir": "Las Vegas",
+  "ulke": "ABD",
+  "url": "https://www.skylinewebcams.com/en/webcam/united-states/nevada/las-vegas/las-vegas.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Mount Etna",
+  "sehir": "Catania",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/sicilia/catania/vulcano-etna.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Argentina - Ushuaia",
+  "sehir": "Ushuaia",
+  "ulke": "Arjantin",
+  "url": "https://www.skylinewebcams.com/en/webcam/argentina/tierra-del-fuego/ushuaia/ushuaia.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Seychelles - Anse Parnel Takamaka",
+  "sehir": "Takamaka",
+  "ulke": "Seyşeller",
+  "url": "https://www.skylinewebcams.com/en/webcam/seychelles/mahe/takamaka/seychelles-takamaka.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Costa Adeje - Playa La Pinta",
+  "sehir": "Santa Cruz De Tenerife",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/canarias/santa-cruz-de-tenerife/playa-la-pinta.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Sanremo - Teatro Ariston",
+  "sehir": "Imperia",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/liguria/imperia/festival-sanremo-ariston.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Verona - Piazza Bra",
+  "sehir": "Verona",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/veneto/verona/verona.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Hellenic Parliament - Athens",
+  "sehir": "Athina",
+  "ulke": "Yunanistan",
+  "url": "https://www.skylinewebcams.com/en/webcam/ellada/atiki/athina/hellenic-parliament.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Milan - Piazza San Babila",
+  "sehir": "Milano",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lombardia/milano/piazza-san-babila.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Atrani - Divina Costiera",
+  "sehir": "Salerno",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/campania/salerno/atrani-spiaggia.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Ushuaia - Train of the End of the World",
+  "sehir": "Ushuaia",
+  "ulke": "Arjantin",
+  "url": "https://www.skylinewebcams.com/en/webcam/argentina/tierra-del-fuego/ushuaia/tren-del-fin-del-mundo.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Philippines - El Nido",
+  "sehir": "Palawan",
+  "ulke": "Filipinler",
+  "url": "https://www.skylinewebcams.com/en/webcam/philippines/mimaropa/palawan/el-nido.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Puerto de la Cruz - Tenerife",
+  "sehir": "Santa Cruz De Tenerife",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/canarias/santa-cruz-de-tenerife/puerto-de-la-cruz-tenerife.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Piazza Venezia - Rome",
+  "sehir": "Roma",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lazio/roma/piazza-venezia.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Playa Grande, Las Canteras - Gran Canaria",
+  "sehir": "Las Palmas Gran Canaria",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/canarias/las-palmas-gran-canaria/playa-grande-las-canteras.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Rome - Via del Corso",
+  "sehir": "Roma",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lazio/roma/via-del-corso.html",
+  "tip": "web"
+ },
+ {
+  "ad": "The Spanish Steps",
+  "sehir": "Roma",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lazio/roma/chiesa-trinita-dei-monti.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Tartini Square - Piran",
+  "sehir": "Piran",
+  "ulke": "Slovenya",
+  "url": "https://www.skylinewebcams.com/en/webcam/slovenija/primorska/piran/trg-tartini.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Venice - Calatrava Bridge",
+  "sehir": "Venezia",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/veneto/venezia/ponte-di-calatrava.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Grand Harbour - Valletta",
+  "sehir": "Floriana",
+  "ulke": "Malta",
+  "url": "https://www.skylinewebcams.com/en/webcam/malta/malta/floriana/grand-harbour-valletta-waterfront.html",
+  "tip": "web"
+ },
+ {
+  "ad": "El Médano Beach - Tenerife",
+  "sehir": "Santa Cruz De Tenerife",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/canarias/santa-cruz-de-tenerife/playa-de-el-medano.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Lofoten Islands - Reinefjord",
+  "sehir": "Lofoten",
+  "ulke": "Norveç",
+  "url": "https://www.skylinewebcams.com/en/webcam/norge/nordland/lofoten/reine.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Parga - Preveza",
+  "sehir": "Preveza",
+  "ulke": "Yunanistan",
+  "url": "https://www.skylinewebcams.com/en/webcam/ellada/epirus/preveza/parga.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Siena",
+  "sehir": "Siena",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/toscana/siena/siena.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Valletta - St. George's Square",
+  "sehir": "Valletta",
+  "ulke": "Malta",
+  "url": "https://www.skylinewebcams.com/en/webcam/malta/malta/valletta/st-george-square-valletta.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Sestri Levante",
+  "sehir": "Genova",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/liguria/genova/sestri-levante.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Skyline of Rome",
+  "sehir": "Roma",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lazio/roma/roma-skyline.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Margarita Island - Venezuela",
+  "sehir": "Margarita Island",
+  "ulke": "Venezuela",
+  "url": "https://www.skylinewebcams.com/en/webcam/venezuela/nueva-esparta/margarita-island/venezuela-isla-de-margarita.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Etna - Southeastern Crater",
+  "sehir": "Catania",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/sicilia/catania/etna-crateri-tarderia.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Santander - Playa del Sardinero",
+  "sehir": "Santander",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/cantabria/santander/playa-del-sardinero.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Cardiff",
+  "sehir": "Cardiff",
+  "ulke": "Birleşik Krallık",
+  "url": "https://www.skylinewebcams.com/en/webcam/united-kingdom/wales/cardiff/cardiff.html",
+  "tip": "web"
+ },
+ {
+  "ad": "St. George's Beach - Malta",
+  "sehir": "St Julians",
+  "ulke": "Malta",
+  "url": "https://www.skylinewebcams.com/en/webcam/malta/malta/st-julians/st-george-beach.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Mondello Beach - Palermo",
+  "sehir": "Palermo",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/sicilia/palermo/spiaggia-mondello.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Benidorm - Playa de Poniente",
+  "sehir": "Alicante",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/comunidad-valenciana/alicante/benidorm-playa-poniente-sur.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Tropea",
+  "sehir": "Vibo Valentia",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/calabria/vibo-valentia/tropea.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Naples - Garibaldi Square",
+  "sehir": "Napoli",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/campania/napoli/napoli-piazza-garibaldi.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Naples - Piazza del Plebiscito",
+  "sehir": "Napoli",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/campania/napoli/piazza-del-plebiscito.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Skyline of Milan",
+  "sehir": "Milano",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/lombardia/milano/skyline-milano-city-life.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Benidorm - Playa de Levante",
+  "sehir": "Alicante",
+  "ulke": "İspanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/espana/comunidad-valenciana/alicante/benidorm-playa-alicante.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Beach of Positano",
+  "sehir": "Salerno",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/campania/salerno/spiaggia-positano.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Portovenere",
+  "sehir": "La Spezia",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/liguria/la-spezia/porto-venere.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Zambia - Lower Zambezi National Park",
+  "sehir": "Mafuta",
+  "ulke": "Zambiya",
+  "url": "https://www.skylinewebcams.com/en/webcam/zambia/lusaka-province/mafuta/zambezi-national-park.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Zanzibar - Kiwengwa",
+  "sehir": "Kiwengwa",
+  "ulke": "Tanzanya",
+  "url": "https://www.skylinewebcams.com/en/webcam/zanzibar/zanzibar-north/kiwengwa/zanzibar-kiwengwa.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Etna South",
+  "sehir": "Catania",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/sicilia/catania/etna-versante-sud.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Camogli",
+  "sehir": "Genova",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/liguria/genova/camogli.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Pordoi Pass",
+  "sehir": "Belluno",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/veneto/belluno/area-passo-pordoi.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Polignano a Mare",
+  "sehir": "Bari",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/puglia/bari/polignano-a-mare.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Lampedusa - Guitgia Beach",
+  "sehir": "Agrigento",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/sicilia/agrigento/lampedusa-spiaggia-guitgia.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Paradise Beach - Rab",
+  "sehir": "Rab",
+  "ulke": "Hırvatistan",
+  "url": "https://www.skylinewebcams.com/en/webcam/hrvatska/primorsko-goranska/rab/paradise-beach.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Verona - Juliet's House",
+  "sehir": "Verona",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/veneto/verona/balcone-giulietta-romeo.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Rimini",
+  "sehir": "Rimini",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/emilia-romagna/rimini/rimini.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Amalfi",
+  "sehir": "Salerno",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/campania/salerno/costiera-amalfi.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Capo Vaticano",
+  "sehir": "Vibo Valentia",
+  "ulke": "İtalya",
+  "url": "https://www.skylinewebcams.com/en/webcam/italia/calabria/vibo-valentia/capo-vaticano.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Warsaw",
+  "sehir": "Warsaw",
+  "ulke": "Polonya",
+  "url": "https://skylinewebcams.com/webcam/poland/mazovia/warsaw/warsaw.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Banff - Sunshine Village",
+  "sehir": "Banff",
+  "ulke": "Kanada",
+  "url": "https://skylinewebcams.com/en/webcam/canada/alberta/banff/sunshine-village.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Playa del Carmen",
+  "sehir": "Solidaridad",
+  "ulke": "Meksika",
+  "url": "https://skylinewebcams.com/fr/webcam/mexico/quintana-roo/solidaridad/playa-del-carmen.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Nelson",
+  "sehir": "Nelson",
+  "ulke": "Yeni Zelanda",
+  "url": "https://skylinewebcams.com/pl/webcam/new-zealand/south-island/nelson/nelson.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Glenwood Springs - Grand Avenue Bridge",
+  "sehir": "Glenwood Springs",
+  "ulke": "ABD",
+  "url": "https://skylinewebcams.com/en/webcam/united-states/colorado/glenwood-springs/grand-avenue-bridge.html",
+  "tip": "web"
+ }
+]
