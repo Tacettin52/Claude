@@ -202,10 +202,25 @@ object Depo {
         yeni
     }
 
+    /** KVKK sonrasi yayini durduran belediyelerin sayfalarinda gecen ifadeler */
+    private val kapaliIfadeler = listOf(
+        "erişime kapatılmıştır", "erisime kapatilmistir", "canlı yayınlar durduruldu",
+        "yayın duraklatıldı", "canlı yayını, 6698", "doğrultusunda durdurulmuştur",
+        "geçici olarak durdurul", "yayınları durdurulmuştur",
+    )
+
     private fun sayfaAciliyor(url: String): Boolean = runCatching {
         val istek = Request.Builder().url(url).header("User-Agent", VARSAYILAN_UA).build()
-        // Bot korumasi (403) sayfa kapali demek degil; sadece bulunamadi / sunucu hatasi sayilir
-        kontrolHttp.newCall(istek).execute().use { it.code != 404 && it.code != 410 && it.code < 500 }
+        kontrolHttp.newCall(istek).execute().use { c ->
+            // Bot korumasi (403) sayfa kapali demek degil; sadece bulunamadi / sunucu hatasi sayilir
+            if (c.code == 404 || c.code == 410 || c.code >= 500) return false
+            if (!c.isSuccessful) return true
+            val kaynak = c.body?.source() ?: return true
+            kaynak.request(400_000)
+            val metin = kaynak.buffer.snapshot(minOf(400_000L, kaynak.buffer.size).toInt())
+                .utf8().lowercase(Locale.forLanguageTag("tr"))
+            kapaliIfadeler.none { metin.contains(it) }
+        }
     }.getOrDefault(false)
 
     // ---------- Birlestirme ----------

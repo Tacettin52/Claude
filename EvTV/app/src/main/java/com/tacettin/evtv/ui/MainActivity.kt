@@ -240,12 +240,16 @@ private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit, kameraAc: (Kamera) -> 
 @Composable
 private fun KameraBolumu(ob: com.tacettin.evtv.data.Onbellek, arama: String, oluGizle: Boolean, ac: (Kamera) -> Unit) {
     var ulke by rememberSaveable { mutableStateOf("Türkiye") }
+    var il by rememberSaveable { mutableStateOf("Tüm iller") }
+    val iller = listOf("Tüm iller") + ob.kameralar.filter { it.ulke == "Türkiye" }.map { it.sehir }
+        .distinct().sortedWith(compareBy(java.text.Collator.getInstance(java.util.Locale("tr"))) { it })
     val ulkeler = listOf("Tümü") + ob.kameralar.groupingBy { it.ulke }.eachCount().entries
         .sortedWith(compareBy<Map.Entry<String, Int>> { if (it.key == "Türkiye") 0 else 1 }.thenByDescending { it.value })
         .map { it.key }
     val gorunen = ob.kameralar
         .filter { !oluGizle || Depo.kameraCalisiyor(it, ob.kameraSaglik) }
         .filter { ulke == "Tümü" || it.ulke == ulke }
+        .filter { ulke != "Türkiye" || il == "Tüm iller" || it.sehir == il }
         .filter {
             val a = arama.trim()
             a.isEmpty() || it.ad.contains(a, true) || it.sehir.contains(a, true) || it.ulke.contains(a, true)
@@ -254,6 +258,13 @@ private fun KameraBolumu(ob: com.tacettin.evtv.data.Onbellek, arama: String, olu
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
             items(ulkeler) { u ->
                 FilterChip(selected = u == ulke, onClick = { ulke = u }, label = { Text(u) })
+            }
+        }
+        if (ulke == "Türkiye") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+                items(iller) { i ->
+                    FilterChip(selected = i == il, onClick = { il = i }, label = { Text(i, fontSize = 12.sp) })
+                }
             }
         }
         if (gorunen.isEmpty()) {

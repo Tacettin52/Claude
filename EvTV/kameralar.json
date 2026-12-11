@@ -1,58 +1,65 @@
 [
  {
-  "ad": "İBB Turistik Kameralar",
-  "sehir": "İstanbul",
+  "ad": "Afyonkarahisar Belediyesi",
+  "sehir": "Afyonkarahisar",
   "ulke": "Türkiye",
-  "url": "https://istanbuluseyret.ibb.istanbul/en/touristic-cameras",
+  "url": "https://www.afyon.bel.tr/sehir-kameralari",
   "tip": "web"
  },
  {
-  "ad": "Arnavutköy Belediyesi",
-  "sehir": "İstanbul",
+  "ad": "Dazkırı Belediyesi",
+  "sehir": "Afyonkarahisar",
   "ulke": "Türkiye",
-  "url": "https://www.arnavutkoy.bel.tr/canli-yayinlar",
+  "url": "https://dazkiri.bel.tr/Canliyayinkameralari.aspx",
   "tip": "web"
  },
  {
-  "ad": "Kocaeli'yi Seyret (Kartepe, İzmit, Kandıra…)",
-  "sehir": "Kocaeli",
+  "ad": "Emirdağ Belediyesi",
+  "sehir": "Afyonkarahisar",
   "ulke": "Türkiye",
-  "url": "https://kocaeliyiseyret.com/",
+  "url": "https://www.emirdag.bel.tr/canli-yayin",
   "tip": "web"
  },
  {
-  "ad": "Samsun Büyükşehir Şehir Kameraları",
-  "sehir": "Samsun",
+  "ad": "Gülağaç Belediyesi",
+  "sehir": "Aksaray",
   "ulke": "Türkiye",
-  "url": "https://samsun.bel.tr/canli-yayinlar",
+  "url": "https://www.gulagac.bel.tr/icerik/sehir-kameralari",
   "tip": "web"
  },
  {
-  "ad": "Trabzon Büyükşehir (Uzungöl, Boztepe…)",
-  "sehir": "Trabzon",
+  "ad": "Güzelyurt Belediyesi",
+  "sehir": "Aksaray",
   "ulke": "Türkiye",
-  "url": "https://www.trabzon.bel.tr/Web/SehirKameralari",
+  "url": "https://www.guzelyurt.bel.tr/icerik/sehir-kameralari",
   "tip": "web"
  },
  {
-  "ad": "Kayseri Büyükşehir (Erciyes)",
-  "sehir": "Kayseri",
+  "ad": "Sarıyahşi Belediyesi",
+  "sehir": "Aksaray",
   "ulke": "Türkiye",
-  "url": "https://izle.kayseri.bel.tr/",
+  "url": "https://www.sariyahsi.bel.tr/icerik/canli-yayin",
   "tip": "web"
  },
  {
-  "ad": "Erzurum ve Palandöken",
-  "sehir": "Erzurum",
+  "ad": "Kahramankazan Belediyesi",
+  "sehir": "Ankara",
   "ulke": "Türkiye",
-  "url": "https://ebb.erzurum.bel.tr/canliyayin.aspx",
+  "url": "http://seyret.kahramankazan.bel.tr/",
   "tip": "web"
  },
  {
-  "ad": "Kahramanmaraş Şehir Kameraları",
-  "sehir": "Kahramanmaraş",
+  "ad": "Alanya Belediyesi",
+  "sehir": "Antalya",
   "ulke": "Türkiye",
-  "url": "https://kahramanmaras.bel.tr/sehir-kameralari",
+  "url": "https://www.alanya.bel.tr/kameralar",
+  "tip": "web"
+ },
+ {
+  "ad": "Antalya Büyükşehir TV",
+  "sehir": "Antalya",
+  "ulke": "Türkiye",
+  "url": "http://abbtv.antalya.bel.tr/",
   "tip": "web"
  },
  {
@@ -63,10 +70,185 @@
   "tip": "web"
  },
  {
-  "ad": "Zara Belediyesi",
-  "sehir": "Sivas",
+  "ad": "Balya Belediyesi",
+  "sehir": "Balıkesir",
   "ulke": "Türkiye",
-  "url": "https://www.zara.bel.tr/zarayi-canli-izle",
+  "url": "https://www.balya.bel.tr/icerik/canli-kamera",
+  "tip": "web"
+ },
+ {
+  "ad": "Bandırma Belediyesi",
+  "sehir": "Balıkesir",
+  "ulke": "Türkiye",
+  "url": "https://www.bandirma.bel.tr/canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Sındırgı Belediyesi",
+  "sehir": "Balıkesir",
+  "ulke": "Türkiye",
+  "url": "https://www.sindirgi.bel.tr/Content/CityCamera",
+  "tip": "web"
+ },
+ {
+  "ad": "Ağlasun Belediyesi",
+  "sehir": "Burdur",
+  "ulke": "Türkiye",
+  "url": "https://www.aglasun.bel.tr/canli-izle/",
+  "tip": "web"
+ },
+ {
+  "ad": "Burdur Belediyesi",
+  "sehir": "Burdur",
+  "ulke": "Türkiye",
+  "url": "http://burdur.bel.tr/canli-kameralar/",
+  "tip": "web"
+ },
+ {
+  "ad": "Diyarbakır Belediyesi",
+  "sehir": "Diyarbakır",
+  "ulke": "Türkiye",
+  "url": "https://www.diyarbakir.bel.tr/canli/",
+  "tip": "web"
+ },
+ {
+  "ad": "Elazığ Belediyesi (Harput)",
+  "sehir": "Elazığ",
+  "ulke": "Türkiye",
+  "url": "https://www.elazig.bel.tr/canli-yayinlar/",
+  "tip": "web"
+ },
+ {
+  "ad": "Karakoçan Belediyesi",
+  "sehir": "Elazığ",
+  "ulke": "Türkiye",
+  "url": "https://karakocan.bel.tr/tv/canli-karakocan",
+  "tip": "web"
+ },
+ {
+  "ad": "Palu Belediyesi",
+  "sehir": "Elazığ",
+  "ulke": "Türkiye",
+  "url": "https://www.palu.bel.tr/sayfa/kameralar",
+  "tip": "web"
+ },
+ {
+  "ad": "Erzincan Belediyesi",
+  "sehir": "Erzincan",
+  "ulke": "Türkiye",
+  "url": "https://erzincan.bel.tr/sayfa/canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Tercan Belediyesi",
+  "sehir": "Erzincan",
+  "ulke": "Türkiye",
+  "url": "https://www.tercan.bel.tr/sayfa/sehir-kameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Erzurum ve Palandöken",
+  "sehir": "Erzurum",
+  "ulke": "Türkiye",
+  "url": "https://ebb.erzurum.bel.tr/canliyayin.aspx",
+  "tip": "web"
+ },
+ {
+  "ad": "Tortum Belediyesi",
+  "sehir": "Erzurum",
+  "ulke": "Türkiye",
+  "url": "https://www.tortum.bel.tr/canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Uzundere Belediyesi",
+  "sehir": "Erzurum",
+  "ulke": "Türkiye",
+  "url": "https://www.uzundere.bel.tr/izle",
+  "tip": "web"
+ },
+ {
+  "ad": "Yakutiye Belediyesi",
+  "sehir": "Erzurum",
+  "ulke": "Türkiye",
+  "url": "https://canliyayin.yakutiye.bel.tr/",
+  "tip": "web"
+ },
+ {
+  "ad": "Eynesil Belediyesi",
+  "sehir": "Giresun",
+  "ulke": "Türkiye",
+  "url": "https://www.eynesil.bel.tr/eynesil-canli-yayin/",
+  "tip": "web"
+ },
+ {
+  "ad": "Görele Belediyesi",
+  "sehir": "Giresun",
+  "ulke": "Türkiye",
+  "url": "https://www.gorele.bel.tr/gorele-canli-yayin/",
+  "tip": "web"
+ },
+ {
+  "ad": "Şebinkarahisar Belediyesi",
+  "sehir": "Giresun",
+  "ulke": "Türkiye",
+  "url": "https://www.sebinkarahisar.bel.tr/icerik/canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Torul Belediyesi",
+  "sehir": "Gümüşhane",
+  "ulke": "Türkiye",
+  "url": "https://www.torul.bel.tr/sayfa/sehir-kameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Payas Belediyesi",
+  "sehir": "Hatay",
+  "ulke": "Türkiye",
+  "url": "https://www.payas.bel.tr/sayfa.php?idno=22",
+  "tip": "web"
+ },
+ {
+  "ad": "Kahramanmaraş Şehir Kameraları (ilçeler, Yedikuyular)",
+  "sehir": "Kahramanmaraş",
+  "ulke": "Türkiye",
+  "url": "https://kamera.kahramanmaras.bel.tr/",
+  "tip": "web"
+ },
+ {
+  "ad": "Eflani Belediyesi",
+  "sehir": "Karabük",
+  "ulke": "Türkiye",
+  "url": "https://www.eflani.bel.tr/icerik/1746/17/eflaniyi-canli-izleyin",
+  "tip": "web"
+ },
+ {
+  "ad": "Abana Belediyesi",
+  "sehir": "Kastamonu",
+  "ulke": "Türkiye",
+  "url": "https://abana.bel.tr/canli-izle",
+  "tip": "web"
+ },
+ {
+  "ad": "Ağlı Belediyesi",
+  "sehir": "Kastamonu",
+  "ulke": "Türkiye",
+  "url": "https://www.agli.bel.tr/canli.php",
+  "tip": "web"
+ },
+ {
+  "ad": "Kastamonu Belediyesi",
+  "sehir": "Kastamonu",
+  "ulke": "Türkiye",
+  "url": "https://kamera.kastamonu.bel.tr/",
+  "tip": "web"
+ },
+ {
+  "ad": "Erciyes Kayak Merkezi",
+  "sehir": "Kayseri",
+  "ulke": "Türkiye",
+  "url": "https://canli.kayseri.bel.tr/Erciyes",
   "tip": "web"
  },
  {
@@ -74,6 +256,321 @@
   "sehir": "Kendirli",
   "ulke": "Türkiye",
   "url": "https://www.kendirli.bel.tr/icerik/kendirli-canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Kocaeli'yi Seyret (Kartepe, İzmit, Kandıra…)",
+  "sehir": "Kocaeli",
+  "ulke": "Türkiye",
+  "url": "https://kocaeliyiseyret.com/",
+  "tip": "web"
+ },
+ {
+  "ad": "Derebucak Belediyesi",
+  "sehir": "Konya",
+  "ulke": "Türkiye",
+  "url": "https://www.derebucak.bel.tr/k/kameralar/",
+  "tip": "web"
+ },
+ {
+  "ad": "Ereğli Belediyesi",
+  "sehir": "Konya",
+  "ulke": "Türkiye",
+  "url": "https://www.eregli.bel.tr/sayfa/sehir-kameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Gediz Belediyesi",
+  "sehir": "Kütahya",
+  "ulke": "Türkiye",
+  "url": "https://gediz.bel.tr/tum-kameralar",
+  "tip": "web"
+ },
+ {
+  "ad": "Pınarhisar Belediyesi",
+  "sehir": "Kırklareli",
+  "ulke": "Türkiye",
+  "url": "https://pinarhisar.bel.tr/hizmet/kameralar",
+  "tip": "web"
+ },
+ {
+  "ad": "Malatya Büyükşehir - Seyret",
+  "sehir": "Malatya",
+  "ulke": "Türkiye",
+  "url": "https://seyret.malatya.bel.tr/",
+  "tip": "web"
+ },
+ {
+  "ad": "Alaşehir Belediyesi",
+  "sehir": "Manisa",
+  "ulke": "Türkiye",
+  "url": "https://www.alasehir.bel.tr/alasehir-i-izliyorum-canli-yayin.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Çamlıyayla Belediyesi",
+  "sehir": "Mersin",
+  "ulke": "Türkiye",
+  "url": "https://www.camliyayla.bel.tr/canlikamera.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Nevşehir Belediyesi",
+  "sehir": "Nevşehir",
+  "ulke": "Türkiye",
+  "url": "https://belsis.nevsehir.bel.tr/kameracanli/canli",
+  "tip": "web"
+ },
+ {
+  "ad": "Uçhisar Belediyesi (Kapadokya)",
+  "sehir": "Nevşehir",
+  "ulke": "Türkiye",
+  "url": "https://www.uchisar.bel.tr/uchisar-canli-kamera-merkez/",
+  "tip": "web"
+ },
+ {
+  "ad": "Fatsa Belediyesi",
+  "sehir": "Ordu",
+  "ulke": "Türkiye",
+  "url": "https://www.fatsa.bel.tr/sayfa/kameralar",
+  "tip": "web"
+ },
+ {
+  "ad": "Kabadüz Belediyesi",
+  "sehir": "Ordu",
+  "ulke": "Türkiye",
+  "url": "https://kamera.kabaduz.bel.tr",
+  "tip": "web"
+ },
+ {
+  "ad": "Mesudiye Belediyesi",
+  "sehir": "Ordu",
+  "ulke": "Türkiye",
+  "url": "https://www.mesudiye.bel.tr/sayfa/kameralar",
+  "tip": "web"
+ },
+ {
+  "ad": "Ünye Belediyesi",
+  "sehir": "Ordu",
+  "ulke": "Türkiye",
+  "url": "https://www.unye.bel.tr/sehir-rehberi/canli-kameralar/",
+  "tip": "web"
+ },
+ {
+  "ad": "Ardeşen Belediyesi",
+  "sehir": "Rize",
+  "ulke": "Türkiye",
+  "url": "https://www.ardesen.bel.tr/Ilc/canli-kamera-hizmeti.html",
+  "tip": "web"
+ },
+ {
+  "ad": "Derepazarı Belediyesi",
+  "sehir": "Rize",
+  "ulke": "Türkiye",
+  "url": "https://derepazari.bel.tr/icerik/sehir-kameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Kalkandere Belediyesi",
+  "sehir": "Rize",
+  "ulke": "Türkiye",
+  "url": "https://www.kalkandere.bel.tr/icerik/kalkandere-canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Rize Belediyesi",
+  "sehir": "Rize",
+  "ulke": "Türkiye",
+  "url": "https://www.rize.bel.tr/canli-kameralar",
+  "tip": "web"
+ },
+ {
+  "ad": "Çayeli Belediyesi",
+  "sehir": "Rize",
+  "ulke": "Türkiye",
+  "url": "https://www.cayeli.bel.tr/Canliyayin",
+  "tip": "web"
+ },
+ {
+  "ad": "İkizdere Belediyesi",
+  "sehir": "Rize",
+  "ulke": "Türkiye",
+  "url": "https://www.ikizdere.bel.tr/icerik/canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Geyve Belediyesi",
+  "sehir": "Sakarya",
+  "ulke": "Türkiye",
+  "url": "https://www.geyve.bel.tr/parklar-canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Havza Belediyesi",
+  "sehir": "Samsun",
+  "ulke": "Türkiye",
+  "url": "http://canli.havza.bel.tr",
+  "tip": "web"
+ },
+ {
+  "ad": "Samsun Büyükşehir Şehir Kameraları",
+  "sehir": "Samsun",
+  "ulke": "Türkiye",
+  "url": "https://samsun.bel.tr/canli-yayinlar",
+  "tip": "web"
+ },
+ {
+  "ad": "Hafik Belediyesi",
+  "sehir": "Sivas",
+  "ulke": "Türkiye",
+  "url": "https://www.hafik.bel.tr/hafik-canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Kangal Belediyesi",
+  "sehir": "Sivas",
+  "ulke": "Türkiye",
+  "url": "https://www.kangal.bel.tr/icerik/meydan-canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Sivas Belediyesi",
+  "sehir": "Sivas",
+  "ulke": "Türkiye",
+  "url": "https://www.sivas.bel.tr/icerikler/sehir-kameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Zara Belediyesi",
+  "sehir": "Sivas",
+  "ulke": "Türkiye",
+  "url": "https://www.zara.bel.tr/zarayi-canli-izle",
+  "tip": "web"
+ },
+ {
+  "ad": "Çorlu Belediyesi",
+  "sehir": "Tekirdağ",
+  "ulke": "Türkiye",
+  "url": "https://www.corlu.tv/modul/kamera/",
+  "tip": "web"
+ },
+ {
+  "ad": "Niksar Belediyesi",
+  "sehir": "Tokat",
+  "ulke": "Türkiye",
+  "url": "https://www.niksar.bel.tr/sayfa/sehir-kameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Tokat Belediyesi",
+  "sehir": "Tokat",
+  "ulke": "Türkiye",
+  "url": "https://tokat.bel.tr/sehir-kameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Akçaabat Belediyesi",
+  "sehir": "Trabzon",
+  "ulke": "Türkiye",
+  "url": "https://www.akcaabat.bel.tr/sehir-kameralari.aspx",
+  "tip": "web"
+ },
+ {
+  "ad": "Arsin Belediyesi",
+  "sehir": "Trabzon",
+  "ulke": "Türkiye",
+  "url": "https://www.arsin.bel.tr/SehirKameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Düzköy Belediyesi",
+  "sehir": "Trabzon",
+  "ulke": "Türkiye",
+  "url": "https://www.duzkoy.bel.tr/Sayfa/13/canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Hayrat Belediyesi",
+  "sehir": "Trabzon",
+  "ulke": "Türkiye",
+  "url": "https://www.hayrat.bel.tr/Sayfa/1/canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Tonya Belediyesi",
+  "sehir": "Trabzon",
+  "ulke": "Türkiye",
+  "url": "https://www.tonya.bel.tr/genel.asp?sayfalama=goster&id=13",
+  "tip": "web"
+ },
+ {
+  "ad": "Trabzon Büyükşehir (Uzungöl, Sümela, Boztepe…)",
+  "sehir": "Trabzon",
+  "ulke": "Türkiye",
+  "url": "https://www.trabzon.bel.tr/Web/SehirKameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Yomra Belediyesi",
+  "sehir": "Trabzon",
+  "ulke": "Türkiye",
+  "url": "https://www.yomra.bel.tr/Sayfa/13/canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Çaykara Belediyesi",
+  "sehir": "Trabzon",
+  "ulke": "Türkiye",
+  "url": "https://www.caykara.bel.tr/Sayfa/13/canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Şalpazarı Belediyesi",
+  "sehir": "Trabzon",
+  "ulke": "Türkiye",
+  "url": "https://salpazari.bel.tr/Sayfa/24/canli-yayin",
+  "tip": "web"
+ },
+ {
+  "ad": "Ovacık Belediyesi",
+  "sehir": "Tunceli",
+  "ulke": "Türkiye",
+  "url": "https://www.ovacik.bel.tr/?pnum=25&pt=Canl%C4%B1+Yay%C4%B1n",
+  "tip": "web"
+ },
+ {
+  "ad": "Çekerek Belediyesi",
+  "sehir": "Yozgat",
+  "ulke": "Türkiye",
+  "url": "https://cekerek.bel.tr/sehir-kameralari",
+  "tip": "web"
+ },
+ {
+  "ad": "Çaycuma Belediyesi",
+  "sehir": "Zonguldak",
+  "ulke": "Türkiye",
+  "url": "https://caycuma.bel.tr/canli-yayin/",
+  "tip": "web"
+ },
+ {
+  "ad": "Gökçeada Belediyesi",
+  "sehir": "Çanakkale",
+  "ulke": "Türkiye",
+  "url": "https://www.gokceada.bel.tr/sehir-kameralari/",
+  "tip": "web"
+ },
+ {
+  "ad": "Arnavutköy Şehir Kameraları",
+  "sehir": "İstanbul",
+  "ulke": "Türkiye",
+  "url": "http://canlikamera.arnavutkoy.bel.tr/",
+  "tip": "web"
+ },
+ {
+  "ad": "İBB Turistik Kameralar",
+  "sehir": "İstanbul",
+  "ulke": "Türkiye",
+  "url": "https://istanbuluseyret.ibb.istanbul/en/touristic-cameras",
   "tip": "web"
  },
  {
