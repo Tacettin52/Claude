@@ -1,6 +1,13 @@
 package com.tacettin.evtv.ui
 
+import android.app.UiModeManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import kotlinx.coroutines.delay
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -88,16 +95,42 @@ class MainActivity : ComponentActivity() {
         val eski = System.currentTimeMillis() - ob.guncellemeZamani > 3 * 60 * 60 * 1000L
         if (ob.kanallar.isEmpty() || eski) lifecycleScope.launch { Depo.guncelle() }
 
-        // Ayar aciksa uygulama acilir acilmaz son izlenen kanali oynat
-        if (savedInstanceState == null && Depo.acilistaSonKanal) {
-            ob.kanallar.firstOrNull { it.anahtar == Depo.sonKanal }?.let { oynat(it, ob.kanallar) }
+        val ilkAcilis = savedInstanceState == null
+        val tvMi = televizyonMu()
+
+        // Ayar aciksa son izlenen kanali oynat (TV'de karsilama mesajindan sonra)
+        val sonKanaliAc = {
+            if (ilkAcilis && Depo.acilistaSonKanal) {
+                Depo.durum.value.onbellek.kanallar.firstOrNull { it.anahtar == Depo.sonKanal }
+                    ?.let { oynat(it, Depo.durum.value.onbellek.kanallar) }
+            }
         }
+        if (!tvMi) sonKanaliAc()
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Vurgu, background = Arka, surface = Kart)) {
-                Box(Modifier.fillMaxSize().background(Arka)) { AnaEkran(::oynat) }
+                var karsilama by rememberSaveable { mutableStateOf(tvMi && ilkAcilis) }
+                LaunchedEffect(karsilama) {
+                    if (karsilama) {
+                        delay(3500)
+                        karsilama = false
+                        sonKanaliAc()
+                    }
+                }
+                Box(Modifier.fillMaxSize().background(Arka)) {
+                    AnaEkran(::oynat)
+                    AnimatedVisibility(visible = karsilama, enter = fadeIn(), exit = fadeOut()) {
+                        Karsilama()
+                    }
+                }
             }
         }
+    }
+
+    private fun televizyonMu(): Boolean {
+        val ui = getSystemService(UI_MODE_SERVICE) as UiModeManager
+        return ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     }
 
     private fun oynat(kanal: Kanal, liste: List<Kanal>) {
@@ -106,6 +139,26 @@ class MainActivity : ComponentActivity() {
                 .putExtra(PlayerActivity.ANAHTAR, kanal.anahtar)
                 .putStringArrayListExtra(PlayerActivity.LISTE, ArrayList(liste.map { it.anahtar }))
         )
+    }
+}
+
+/** TV'de acilista 3-4 saniye gorunen karsilama mesaji */
+@Composable
+private fun Karsilama() {
+    Box(
+        Modifier.fillMaxSize().background(Color(0xF20F1420)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("📺", fontSize = 64.sp)
+            Spacer(Modifier.height(12.dp))
+            Text("Merhaba, iyi seyirler!", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "Gülce Hanım'ı ekrandan uzak tutalım 💛",
+                color = Vurgu, fontSize = 28.sp, textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
