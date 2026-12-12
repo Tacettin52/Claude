@@ -36,11 +36,5 @@
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.EvTV.Player" />
 
-        <activity
-            android:name=".ui.KameraActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|navigation"
-            android:exported="false"
-            android:hardwareAccelerated="true"
-            android:theme="@style/Theme.EvTV.Player" />
     </application>
 </manifest>

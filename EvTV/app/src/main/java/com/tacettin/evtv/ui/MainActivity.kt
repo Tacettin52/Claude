@@ -5,10 +5,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,11 +60,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -77,17 +71,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import coil.compose.AsyncImage
 import com.tacettin.evtv.data.Depo
-import com.tacettin.evtv.data.Kamera
 import com.tacettin.evtv.data.Kanal
 import com.tacettin.evtv.data.Kaynak
+import com.tacettin.evtv.data.VARSAYILAN_KAYNAKLAR
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-private val Arka = Color(0xFF0F1420)
-private val Kart = Color(0xFF1B2333)
-private val Vurgu = Color(0xFFFFC107)
 
 class MainActivity : ComponentActivity() {
 
@@ -96,21 +86,18 @@ class MainActivity : ComponentActivity() {
         Depo.baslat(this)
         val ob = Depo.durum.value.onbellek
         val eski = System.currentTimeMillis() - ob.guncellemeZamani > 3 * 60 * 60 * 1000L
-        if (ob.kanallar.isEmpty() || ob.kameralar.isEmpty() || eski) lifecycleScope.launch { Depo.guncelle() }
+        if (ob.kanallar.isEmpty() || eski) lifecycleScope.launch { Depo.guncelle() }
+
+        // Ayar aciksa uygulama acilir acilmaz son izlenen kanali oynat
+        if (savedInstanceState == null && Depo.acilistaSonKanal) {
+            ob.kanallar.firstOrNull { it.anahtar == Depo.sonKanal }?.let { oynat(it, ob.kanallar) }
+        }
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Vurgu, background = Arka, surface = Kart)) {
-                Box(Modifier.fillMaxSize().background(Arka)) { AnaEkran(::oynat, ::kameraAc) }
+                Box(Modifier.fillMaxSize().background(Arka)) { AnaEkran(::oynat) }
             }
         }
-    }
-
-    private fun kameraAc(k: Kamera) {
-        startActivity(
-            Intent(this, KameraActivity::class.java)
-                .putExtra(KameraActivity.URL, k.url)
-                .putExtra(KameraActivity.AD, "${k.sehir} • ${k.ad}")
-        )
     }
 
     private fun oynat(kanal: Kanal, liste: List<Kanal>) {
@@ -122,13 +109,19 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private const val FAVORILER = "♥ Favoriler"
+private const val SON = "🕘 Son İzlenenler"
+private const val TUMU = "Tümü"
+
 @Composable
-private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit, kameraAc: (Kamera) -> Unit) {
+private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit) {
     val durum by Depo.durum.collectAsStateWithLifecycle()
     val favoriler by Depo.favoriler.collectAsStateWithLifecycle()
+    val sonlar by Depo.sonIzlenenler.collectAsStateWithLifecycle()
     var ayarlar by rememberSaveable { mutableStateOf(false) }
     var oluGizle by remember { mutableStateOf(Depo.olulerGizli) }
     val kapsam = rememberCoroutineScope()
+    val context = LocalContext.current
 
     if (ayarlar) {
         BackHandler { ayarlar = false }
@@ -142,24 +135,31 @@ private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit, kameraAc: (Kamera) -> 
     }
 
     val ob = durum.onbellek
-    var bolum by rememberSaveable { mutableStateOf("TV") }
     var arama by rememberSaveable { mutableStateOf("") }
-    var secili by rememberSaveable { mutableStateOf(if (favoriler.isNotEmpty()) "Favoriler" else "Tümü") }
+    var secili by rememberSaveable {
+        mutableStateOf(
+            when {
+                favoriler.isNotEmpty() -> FAVORILER
+                sonlar.isNotEmpty() -> SON
+                else -> TUMU
+            }
+        )
+    }
 
     val oncelik = listOf("Genel", "Haber", "Spor", "Çocuk", "Belgesel", "Müzik", "Dini")
-    val kategoriler = listOf("Favoriler", "Tümü") +
+    val kategoriler = listOf(FAVORILER, SON, TUMU) +
         ob.kanallar.map { it.kategori }.distinct()
             .sortedWith(compareBy<String> { oncelik.indexOf(it).let { i -> if (i < 0) 99 else i } }.thenBy { it })
 
-    val gorunen = ob.kanallar
+    val haritasi = remember(ob.kanallar) { ob.kanallar.associateBy { it.anahtar } }
+    val temel = when (secili) {
+        FAVORILER -> ob.kanallar.filter { it.anahtar in favoriler }
+        SON -> sonlar.mapNotNull { haritasi[it] }
+        TUMU -> ob.kanallar
+        else -> ob.kanallar.filter { it.kategori == secili }
+    }
+    val gorunen = temel
         .filter { !oluGizle || Depo.calisiyorMu(it, ob.saglik) }
-        .filter {
-            when (secili) {
-                "Favoriler" -> it.anahtar in favoriler
-                "Tümü" -> true
-                else -> it.kategori == secili
-            }
-        }
         .filter { arama.isBlank() || it.ad.contains(arama.trim(), ignoreCase = true) }
 
     val ilkOdak = remember { FocusRequester() }
@@ -184,15 +184,6 @@ private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit, kameraAc: (Kamera) -> 
 
         DurumSatiri(durum.calisiyor, durum.mesaj, durum.ilerleme, ob.guncellemeZamani)
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-            FilterChip(selected = bolum == "TV", onClick = { bolum = "TV" }, label = { Text("📺 TV Kanalları") })
-            FilterChip(selected = bolum == "KAMERA", onClick = { bolum = "KAMERA" }, label = { Text("🎥 Şehir Kameraları") })
-        }
-
-        if (bolum == "KAMERA") {
-            KameraBolumu(ob, arama, oluGizle, kameraAc)
-        } else {
-
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
             items(kategoriler) { k ->
                 FilterChip(
@@ -202,13 +193,19 @@ private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit, kameraAc: (Kamera) -> 
             }
         }
 
+        Text(
+            "İpucu: Kanalı favorilere eklemek ya da çıkarmak için OK tuşuna basılı tut (telefonda uzun dokun).",
+            color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(bottom = 6.dp),
+        )
+
         if (gorunen.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     when {
                         ob.kanallar.isEmpty() && durum.calisiyor -> "Kanal listeleri indiriliyor…"
                         ob.kanallar.isEmpty() -> "Henüz kanal yok. Yenile tuşuna bas."
-                        secili == "Favoriler" -> "Favori yok. Bir kanala uzun basarak (TV'de Menü tuşu) favoriye ekle."
+                        secili == FAVORILER -> "Henüz favori yok.\nBir kanalın üzerindeyken OK tuşuna basılı tut."
+                        secili == SON -> "Henüz kanal izlemedin."
                         else -> "Bu filtrede kanal yok."
                     },
                     color = Color.LightGray, textAlign = TextAlign.Center,
@@ -221,98 +218,18 @@ private fun AnaEkran(oynat: (Kanal, List<Kanal>) -> Unit, kameraAc: (Kamera) -> 
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(gorunen, key = { it.anahtar }) { k ->
+                itemsIndexed(gorunen, key = { _, k -> k.anahtar }) { i, k ->
                     KanalKarti(
+                        numara = i + 1,
                         kanal = k,
                         calisiyor = Depo.calisiyorMu(k, ob.saglik),
                         favori = k.anahtar in favoriler,
                         tikla = { oynat(k, gorunen) },
-                        favoriDegis = { Depo.favoriDegistir(k.anahtar) },
+                        favoriDegis = { favoriDegistirBildir(context, k.anahtar, k.ad) },
                     )
                 }
             }
         }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun KameraBolumu(ob: com.tacettin.evtv.data.Onbellek, arama: String, oluGizle: Boolean, ac: (Kamera) -> Unit) {
-    var ulke by rememberSaveable { mutableStateOf("Türkiye") }
-    var il by rememberSaveable { mutableStateOf("Tüm iller") }
-    val iller = listOf("Tüm iller") + ob.kameralar.filter { it.ulke == "Türkiye" }.map { it.sehir }
-        .distinct().sortedWith(compareBy(java.text.Collator.getInstance(java.util.Locale("tr"))) { it })
-    val ulkeler = listOf("Tümü") + ob.kameralar.groupingBy { it.ulke }.eachCount().entries
-        .sortedWith(compareBy<Map.Entry<String, Int>> { if (it.key == "Türkiye") 0 else 1 }.thenByDescending { it.value })
-        .map { it.key }
-    val gorunen = ob.kameralar
-        .filter { !oluGizle || Depo.kameraCalisiyor(it, ob.kameraSaglik) }
-        .filter { ulke == "Tümü" || it.ulke == ulke }
-        .filter { ulke != "Türkiye" || il == "Tüm iller" || it.sehir == il }
-        .filter {
-            val a = arama.trim()
-            a.isEmpty() || it.ad.contains(a, true) || it.sehir.contains(a, true) || it.ulke.contains(a, true)
-        }
-    Column {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-            items(ulkeler) { u ->
-                FilterChip(selected = u == ulke, onClick = { ulke = u }, label = { Text(u) })
-            }
-        }
-        if (ulke == "Türkiye") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
-                items(iller) { i ->
-                    FilterChip(selected = i == il, onClick = { il = i }, label = { Text(i, fontSize = 12.sp) })
-                }
-            }
-        }
-        if (gorunen.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    if (ob.kameralar.isEmpty()) "Kamera listesi henüz indirilmedi. Yenile tuşuna bas." else "Bu filtrede kamera yok.",
-                    color = Color.LightGray, textAlign = TextAlign.Center,
-                )
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(180.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(gorunen, key = { it.url }) { k ->
-                    KameraKarti(k, Depo.kameraCalisiyor(k, ob.kameraSaglik)) { ac(k) }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun KameraKarti(k: Kamera, calisiyor: Boolean, tikla: () -> Unit) {
-    var odak by remember { mutableStateOf(false) }
-    Column(
-        Modifier
-            .scale(if (odak) 1.05f else 1f)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Kart)
-            .border(3.dp, if (odak) Vurgu else Color.Transparent, RoundedCornerShape(12.dp))
-            .onFocusChanged { odak = it.isFocused }
-            .combinedClickable(onClick = tikla)
-            .alpha(if (calisiyor) 1f else 0.4f)
-            .padding(12.dp),
-    ) {
-        Text(k.sehir, color = Vurgu, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            k.ad, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(42.dp),
-        )
-        Text(
-            if (calisiyor) "🎥 ${k.ulke}" else "sayfa açılmıyor",
-            color = if (calisiyor) Color.Gray else Color(0xFFEF9A9A), fontSize = 11.sp,
-        )
     }
 }
 
@@ -337,10 +254,9 @@ private fun DurumSatiri(calisiyor: Boolean, mesaj: String?, ilerleme: Pair<Int, 
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun KanalKarti(
-    kanal: Kanal, calisiyor: Boolean, favori: Boolean,
+    numara: Int, kanal: Kanal, calisiyor: Boolean, favori: Boolean,
     tikla: () -> Unit, favoriDegis: () -> Unit,
 ) {
     var odak by remember { mutableStateOf(false) }
@@ -348,14 +264,10 @@ private fun KanalKarti(
         Modifier
             .scale(if (odak) 1.06f else 1f)
             .clip(RoundedCornerShape(12.dp))
-            .background(Kart)
+            .background(if (odak) Color(0xFF26324A) else Kart)
             .border(3.dp, if (odak) Vurgu else Color.Transparent, RoundedCornerShape(12.dp))
             .onFocusChanged { odak = it.isFocused }
-            .onPreviewKeyEvent {
-                // TV kumandasinda Menu tusu favoriye ekler/cikarir
-                if (it.type == KeyEventType.KeyUp && it.key == Key.Menu) { favoriDegis(); true } else false
-            }
-            .combinedClickable(onClick = tikla, onLongClick = favoriDegis)
+            .kumandaTiklama(tikla = tikla, uzunBas = favoriDegis)
             .alpha(if (calisiyor) 1f else 0.4f)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -369,6 +281,11 @@ private fun KanalKarti(
             } else {
                 Text(kanal.ad.take(3).uppercase(), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
+            Text(
+                "$numara", color = Color.White, fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.TopStart)
+                    .background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+            )
             if (favori) {
                 Icon(
                     Icons.Default.Favorite, null, tint = Color(0xFFE53935),
@@ -389,15 +306,40 @@ private fun KanalKarti(
 }
 
 @Composable
+private fun AyarSatiri(baslik: String, aciklama: String?, deger: Boolean, degis: (Boolean) -> Unit) {
+    var odak by remember { mutableStateOf(false) }
+    // Satirin tamami tek odak noktasi: kumandada OK ile acilip kapanir
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (odak) Color(0xFF26324A) else Kart)
+            .border(2.dp, if (odak) Vurgu else Color.Transparent, RoundedCornerShape(8.dp))
+            .onFocusChanged { odak = it.isFocused }
+            .clickable { degis(!deger) }
+            .padding(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(baslik, color = Color.White)
+            if (aciklama != null) Text(aciklama, color = Color.Gray, fontSize = 12.sp)
+        }
+        Switch(checked = deger, onCheckedChange = null)
+    }
+}
+
+@Composable
 private fun AyarlarEkrani(
     oluGizle: Boolean, oluGizleDegis: (Boolean) -> Unit,
     guncelle: () -> Unit, kapat: () -> Unit,
 ) {
     var kaynaklar by remember { mutableStateOf(Depo.kaynaklar()) }
+    var sonKanal by remember { mutableStateOf(Depo.acilistaSonKanal) }
     var yeniAd by remember { mutableStateOf("") }
     var yeniUrl by remember { mutableStateOf("") }
     val durum by Depo.durum.collectAsStateWithLifecycle()
     fun kaydet(l: List<Kaynak>) { kaynaklar = l; Depo.kaynaklariKaydet(l) }
+    val ilk = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { ilk.requestFocus() } }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -407,9 +349,13 @@ private fun AyarlarEkrani(
             }
         }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text("Çalışmayan kanalları gizle", color = Color.White, modifier = Modifier.weight(1f))
-                Switch(checked = oluGizle, onCheckedChange = oluGizleDegis)
+            Box(Modifier.focusRequester(ilk)) {
+                AyarSatiri("Çalışmayan kanalları gizle", "Kontrolde açılmayan yayınlar listede görünmez", oluGizle, oluGizleDegis)
+            }
+        }
+        item {
+            AyarSatiri("Açılışta son kanalı oynat", "Uygulama açılınca en son izlediğin kanal başlar", sonKanal) {
+                sonKanal = it; Depo.acilistaSonKanal = it
             }
         }
         item {
@@ -454,7 +400,7 @@ private fun AyarlarEkrani(
                         yeniAd = ""; yeniUrl = ""
                     },
                 ) { Text("Ekle") }
-                Button(onClick = { kaydet(com.tacettin.evtv.data.VARSAYILAN_KAYNAKLAR) }) { Text("Varsayılanlara dön") }
+                Button(onClick = { kaydet(VARSAYILAN_KAYNAKLAR) }) { Text("Varsayılanlara dön") }
             }
         }
     }

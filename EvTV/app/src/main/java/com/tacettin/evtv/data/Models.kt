@@ -37,24 +37,8 @@ data class Onbellek(
     val saglik: Map<String, Boolean> = emptyMap(),
     val guncellemeZamani: Long = 0L,
     val kontrolZamani: Long = 0L,
-    val kameralar: List<Kamera> = emptyList(),
-    /** kamera url -> sayfa aciliyor mu */
-    val kameraSaglik: Map<String, Boolean> = emptyMap(),
 )
 
-/** Sehir kamerasi: resmi sayfasi uygulama icinde acilir (tip="web") ya da dogrudan yayin (tip="hls"). */
-@Serializable
-data class Kamera(
-    val ad: String,
-    val sehir: String,
-    val ulke: String,
-    val url: String,
-    val tip: String = "web",
-)
-
-/** Kamera listesi GitHub'daki dosyadan cekilir; APK yeniden kurulmadan guncellenebilir. */
-const val KAMERA_LISTESI_URL =
-    "https://raw.githubusercontent.com/Tacettin52/Claude/evtv/EvTV/kameralar.json"
 
 val VARSAYILAN_KAYNAKLAR = listOf(
     Kaynak("iptv-org Türkiye", "https://iptv-org.github.io/iptv/countries/tr.m3u"),

@@ -69,6 +69,7 @@ object Depo {
         dizin = appContext.filesDir
         prefs = context.applicationContext.getSharedPreferences("evtv", Context.MODE_PRIVATE)
         _favoriler.value = prefs.getStringSet("favoriler", emptySet())!!.toSet()
+        _sonIzlenenler.value = prefs.getString("sonIzlenenler", "")!!.split("\n").filter { it.isNotBlank() }
         val dosya = File(dizin, "onbellek.json")
         if (dosya.exists()) {
             runCatching { json.decodeFromString<Onbellek>(dosya.readText()) }
@@ -85,6 +86,23 @@ object Depo {
     var sonKanal: String?
         get() = prefs.getString("sonKanal", null)
         set(v) { prefs.edit().putString("sonKanal", v).apply() }
+
+    var acilistaSonKanal: Boolean
+        get() = prefs.getBoolean("acilistaSonKanal", false)
+        set(v) { prefs.edit().putBoolean("acilistaSonKanal", v).apply() }
+
+    private val _sonIzlenenler = MutableStateFlow<List<String>>(emptyList())
+    val sonIzlenenler: StateFlow<List<String>> = _sonIzlenenler.asStateFlow()
+
+    /** Kanal acildiginda cagrilir: son izlenenlerin basina alir. */
+    fun izlendi(anahtar: String) {
+        sonKanal = anahtar
+        val yeni = (listOf(anahtar) + _sonIzlenenler.value.filter { it != anahtar }).take(20)
+        _sonIzlenenler.value = yeni
+        prefs.edit().putString("sonIzlenenler", yeni.joinToString("\n")).apply()
+    }
+
+    fun favoriMi(anahtar: String) = anahtar in _favoriler.value
 
     fun kaynaklar(): List<Kaynak> {
         val s = prefs.getString("kaynaklar", null) ?: return VARSAYILAN_KAYNAKLAR
@@ -125,13 +143,12 @@ object Depo {
                 val kanallar = birlestir(kayitlar)
                 var ob = _durum.value.onbellek.copy(
                     kanallar = kanallar,
-                    kameralar = kameraListesi(),
                     guncellemeZamani = System.currentTimeMillis(),
                 )
                 kaydet(ob)
                 _durum.update { it.copy(onbellek = ob) }
 
-                if (kontrol) ob = kameralariDene(yayinlariDene(ob))
+                if (kontrol) ob = yayinlariDene(ob)
                 val calisan = ob.kanallar.count { calisiyorMu(it, ob.saglik) }
                 val hataMesaji = if (hatali.isEmpty()) "" else " • İndirilemeyen: ${hatali.joinToString()}"
                 _durum.update {
@@ -163,65 +180,6 @@ object Depo {
 
     private fun ozet(s: String): String =
         MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(12)
-
-    // ---------- Kameralar ----------
-
-    private fun kameraListesi(): List<Kamera> {
-        val metin = runCatching {
-            val istek = Request.Builder().url(KAMERA_LISTESI_URL).header("User-Agent", VARSAYILAN_UA).build()
-            http.newCall(istek).execute().use { c ->
-                if (c.isSuccessful) c.body?.string()?.also { File(dizin, "kameralar.json").writeText(it) } else null
-            }
-        }.getOrNull()
-            ?: File(dizin, "kameralar.json").takeIf { it.exists() }?.readText()
-            ?: runCatching { appContext.assets.open("kameralar.json").bufferedReader().readText() }.getOrNull()
-            ?: return emptyList()
-        return runCatching { json.decodeFromString<List<Kamera>>(metin) }.getOrDefault(emptyList())
-    }
-
-    fun kameraCalisiyor(k: Kamera, s: Map<String, Boolean>): Boolean = s[k.url] != false
-
-    private suspend fun kameralariDene(ob: Onbellek): Onbellek = coroutineScope {
-        if (ob.kameralar.isEmpty()) return@coroutineScope ob
-        _durum.update { it.copy(mesaj = "Kameralar kontrol ediliyor…", ilerleme = 0 to ob.kameralar.size) }
-        val sayac = AtomicInteger(0)
-        val sinir = Semaphore(8)
-        val sonuc = ob.kameralar.map { k ->
-            async(Dispatchers.IO) {
-                val ok = sinir.withPermit {
-                    if (k.tip == "hls") dene(Yayin(k.url, "kamera")) else sayfaAciliyor(k.url)
-                }
-                val n = sayac.incrementAndGet()
-                _durum.update { it.copy(ilerleme = n to ob.kameralar.size) }
-                k.url to ok
-            }
-        }.awaitAll().toMap()
-        val yeni = ob.copy(kameraSaglik = sonuc)
-        kaydet(yeni)
-        _durum.update { it.copy(onbellek = yeni) }
-        yeni
-    }
-
-    /** KVKK sonrasi yayini durduran belediyelerin sayfalarinda gecen ifadeler */
-    private val kapaliIfadeler = listOf(
-        "erişime kapatılmıştır", "erisime kapatilmistir", "canlı yayınlar durduruldu",
-        "yayın duraklatıldı", "canlı yayını, 6698", "doğrultusunda durdurulmuştur",
-        "geçici olarak durdurul", "yayınları durdurulmuştur",
-    )
-
-    private fun sayfaAciliyor(url: String): Boolean = runCatching {
-        val istek = Request.Builder().url(url).header("User-Agent", VARSAYILAN_UA).build()
-        kontrolHttp.newCall(istek).execute().use { c ->
-            // Bot korumasi (403) sayfa kapali demek degil; sadece bulunamadi / sunucu hatasi sayilir
-            if (c.code == 404 || c.code == 410 || c.code >= 500) return false
-            if (!c.isSuccessful) return true
-            val kaynak = c.body?.source() ?: return true
-            kaynak.request(400_000)
-            val metin = kaynak.buffer.snapshot(minOf(400_000L, kaynak.buffer.size).toInt())
-                .utf8().lowercase(Locale.forLanguageTag("tr"))
-            kapaliIfadeler.none { metin.contains(it) }
-        }
-    }.getOrDefault(false)
 
     // ---------- Birlestirme ----------
 
