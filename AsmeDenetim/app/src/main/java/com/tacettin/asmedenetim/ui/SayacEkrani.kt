@@ -56,7 +56,7 @@ import java.time.LocalTime
 private val DENETIM_SAATI: LocalTime = LocalTime.of(9, 0)
 
 @Composable
-fun SayacEkrani(vm: AnaVM, ozet: Ozet, git: (Bolum) -> Unit) {
+internal fun SayacEkrani(vm: AnaVM, ozet: Ozet, git: (Bolum) -> Unit) {
     val ayar = ozet.ayarlar
     val hedefGun = isoTarih(ayar.denetimTarihi)
     var simdi by remember { mutableStateOf(LocalDateTime.now()) }
