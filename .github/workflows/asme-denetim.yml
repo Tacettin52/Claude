@@ -1,0 +1,72 @@
+name: ASME Denetim APK
+
+on:
+  push:
+    branches: [asme-denetim]
+    paths:
+      - "AsmeDenetim/**"
+      - ".github/workflows/asme-denetim.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      ASME_KEYSTORE: ${{ github.workspace }}/asme-ks/asme.jks
+      ASME_KS_PASS: asme-ci-key
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Ayni imza anahtari tekrar kullanilsin ki yeni APK eskisinin uzerine kurulabilsin
+      - name: Imza anahtarini geri yukle
+        uses: actions/cache@v4
+        with:
+          path: asme-ks
+          key: asme-keystore-v1
+
+      - name: Imza anahtari yoksa olustur
+        run: |
+          mkdir -p asme-ks
+          if [ ! -f asme-ks/asme.jks ]; then
+            keytool -genkeypair -keystore asme-ks/asme.jks -alias asme -keyalg RSA -keysize 2048 \
+              -validity 10000 -storepass "$ASME_KS_PASS" -keypass "$ASME_KS_PASS" \
+              -dname "CN=ASME Denetim, O=Tacettin, C=TR"
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: APK derle
+        working-directory: AsmeDenetim
+        run: gradle assembleRelease --stacktrace
+
+      - name: APK adini duzelt
+        run: |
+          mkdir -p cikti
+          cp AsmeDenetim/app/build/outputs/apk/release/app-release.apk "cikti/ASME-Denetim-1.0.${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ASME-Denetim-apk
+          path: cikti/*.apk
+
+      - name: Surum yayinla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: asme-v${{ github.run_number }}
+          name: ASME Denetim 1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          files: cikti/*.apk
+          body: |
+            ASME denetim hazırlık uygulaması: geri sayım, doküman sekmeleri, görev atama, bildirimler.
+            APK'yı indirip kurun. Sunucu kurulumu: AsmeDenetim/sunucu/Code.gs
