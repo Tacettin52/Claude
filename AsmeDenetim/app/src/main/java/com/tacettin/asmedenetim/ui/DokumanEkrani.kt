@@ -127,7 +127,7 @@ fun DokumanEkrani(vm: AnaVM, ozet: Ozet) {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(if (aramaAcik && arama.isNotBlank()) "Sonuç yok" else "Bu sekmede doküman yok", color = Gri)
                         Spacer(Modifier.height(4.dp))
-                        if (!aramaAcik) Text("Sağ alttaki “Yükle” ile PDF, Excel, Word, fotoğraf ekleyebilirsiniz.", color = Gri, fontSize = 13.sp)
+                        if (!aramaAcik) Text("Sağ alttaki “Yükle” ile ekleyebilirsiniz. Bilgisayardan yüklemek için: Ayarlar › Bilgisayardan doküman ekle.", color = Gri, fontSize = 13.sp)
                     }
                 } else {
                     LazyColumn(

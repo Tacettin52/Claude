@@ -99,7 +99,7 @@ class KontrolWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             if (e.oturum) depo.oturumuKapat()
         } catch (_: Exception) {
         }
-        gunlukHatirlatma(applicationContext, depo)
+        // Sabah geri sayım bildirimi artık sunucudan herkese gönderiliyor.
         return Result.success()
     }
 

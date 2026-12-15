@@ -31,8 +31,13 @@ var TABLOLAR = {
 
 // ---------------------------------------------------------------- giriş noktaları
 
+// Tarayıcıdan açılınca bilgisayar için doküman yükleme sayfası gösterilir.
 function doGet(e) {
-  return json_({ ok: true, ad: 'ASME Denetim sunucusu', surum: 1 });
+  if (e && e.parameter && e.parameter.durum) return json_({ ok: true, ad: 'ASME Denetim sunucusu', surum: 2 });
+  return HtmlService.createHtmlOutput(WEB_SAYFA)
+    .setTitle('ASME Denetim — Dokümanlar')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
 function doPost(e) {
@@ -171,6 +176,7 @@ function yonetici_(ben) {
 // ---------------------------------------------------------------- genel veri
 
 function ozet_(ben) {
+  gunlukKontrol_();
   var ayarlar = {
     denetimTarihi: ayar_('denetimTarihi', ''),
     denetimAdi: ayar_('denetimAdi', 'ASME Denetimi')
@@ -200,6 +206,7 @@ function ozet_(ben) {
 
 // Arka plan kontrolü: belirtilen zamandan sonraki, başkasının gönderdiği bildirimler
 function yeniler_(ben, q) {
+  gunlukKontrol_();
   var son = Number(q.sonZaman) || 0;
   var liste = oku_('Bildirimler').filter(function (b) {
     return (b.hedef === '*' || b.hedef === ben.id) && Number(b.tarih) > son && b.gonderenId !== ben.id;
@@ -325,6 +332,7 @@ function gorevKaydet_(ben, q) {
     var eski = bul_('Gorevler', q.id);
     if (q.durum) alanlar.durum = q.durum;
     guncelle_('Gorevler', q.id, alanlar);
+    if (alanlar.durum === 'tamam' && eski.durum !== 'tamam') tamamBildirimi_(eski, ben);
     if (alanlar.atananId && alanlar.atananId !== eski.atananId && alanlar.atananId !== ben.id) {
       bildirimEkle_(alanlar.atananId, 'Size görev atandı', baslik + ' — ' + ben.ad, ben.id);
     }
@@ -345,10 +353,13 @@ function gorevDurum_(ben, q) {
   var g = bul_('Gorevler', q.id);
   if (['yapilacak', 'devam', 'tamam'].indexOf(q.durum) < 0) throw new Error('Geçersiz durum');
   guncelle_('Gorevler', q.id, { durum: q.durum, guncelleme: String(Date.now()) });
-  if (q.durum === 'tamam' && g.olusturanId && g.olusturanId !== ben.id) {
-    bildirimEkle_(g.olusturanId, 'Görev tamamlandı', g.baslik + ' — ' + ben.ad, ben.id);
-  }
+  if (q.durum === 'tamam' && g.durum !== 'tamam') tamamBildirimi_(g, ben);
   return {};
+}
+
+// Görev tamamlanınca tüm ekibe bildirim (tamamlayan hariç)
+function tamamBildirimi_(g, ben) {
+  bildirimEkle_('*', 'Görev tamamlandı ✓', g.baslik + ' — ' + ben.ad, ben.id);
 }
 
 function gorevSil_(ben, q) {
@@ -359,6 +370,25 @@ function gorevSil_(ben, q) {
 }
 
 // ---------------------------------------------------------------- bildirimler
+
+// Her sabah 08:00'den sonraki ilk istekte herkese "X gün kaldı" bildirimi oluşturur.
+function gunlukKontrol_() {
+  var tarih = ayar_('denetimTarihi', '');
+  if (!tarih) return;
+  var simdi = new Date();
+  var bugun = Utilities.formatDate(simdi, 'Europe/Istanbul', 'yyyy-MM-dd');
+  if (Number(Utilities.formatDate(simdi, 'Europe/Istanbul', 'H')) < 8) return;
+  if (ayar_('sonGunluk', '') === bugun) return;
+  ayarYaz_('sonGunluk', bugun);
+  var kalan = Math.round((Date.parse(tarih) - Date.parse(bugun)) / 86400000);
+  if (kalan < 0) return;
+  var metin = kalan === 0 ? 'Denetim bugün! Başarılar.'
+    : kalan === 1 ? 'Denetime yarın! Son kontrolleri yapın.'
+    : 'Denetime ' + kalan + ' gün kaldı.';
+  var acik = oku_('Gorevler').filter(function (g) { return g.durum !== 'tamam'; }).length;
+  if (acik > 0) metin += ' Açık görev: ' + acik + '.';
+  bildirimEkle_('*', ayar_('denetimAdi', 'ASME Denetimi') + ' — geri sayım', metin, '');
+}
 
 function bildirimGonder_(ben, q) {
   var baslik = temiz_(q.baslik), mesaj = String(q.mesaj || '').trim();
@@ -490,3 +520,157 @@ function trTarih_(iso) {
   var p = String(iso).split('-');
   return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : iso;
 }
+
+// ---------------------------------------------------------------- bilgisayar (web sayfası) işlemleri
+// Bu fonksiyonlar web sayfasından google.script.run ile çağrılır.
+
+function kilitli_(fn) {
+  var kilit = LockService.getScriptLock();
+  kilit.waitLock(25000);
+  try { hazirla_(); return fn(); } finally { try { kilit.releaseLock(); } catch (x) {} }
+}
+
+function webGiris(kullaniciAdi, sifre) {
+  return kilitli_(function () { return giris_({ kullaniciAdi: kullaniciAdi, sifre: sifre }); });
+}
+
+function webOzet(token) {
+  return kilitli_(function () {
+    var o = ozet_(oturum_(token));
+    return { ben: o.ben, sekmeler: o.sekmeler, dokumanlar: o.dokumanlar, kullanicilar: o.kullanicilar, ayarlar: o.ayarlar };
+  });
+}
+
+function webYukle(token, sekmeId, ad, mime, veri, aciklama) {
+  return kilitli_(function () {
+    return dokumanYukle_(oturum_(token), { sekmeId: sekmeId, ad: ad, mime: mime, veri: veri, aciklama: aciklama });
+  });
+}
+
+function webIndir(token, id) {
+  return kilitli_(function () { return dokumanIndir_(oturum_(token), { id: id }); });
+}
+
+function webSil(token, id) {
+  return kilitli_(function () { return dokumanSil_(oturum_(token), { id: id }); });
+}
+
+function webSekmeEkle(token, ad) {
+  return kilitli_(function () { return sekmeEkle_(oturum_(token), { ad: ad }); });
+}
+
+function webCikis(token) {
+  return kilitli_(function () { return cikis_(token); });
+}
+
+var WEB_SAYFA = `<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:#f4f6fa;color:#1b2430}
+header{background:#0D2847;color:#fff;padding:14px 24px;display:flex;align-items:center;gap:14px}
+header .logo{width:36px;height:36px;border-radius:10px;background:#FF9F1C;color:#0D2847;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:20px}
+header h1{font-size:19px;margin:0;flex:1}
+header .kim{font-size:13px;opacity:.85}
+header button{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff}
+main{max-width:1000px;margin:0 auto;padding:20px}
+.kart{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:20px;margin-bottom:16px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:none;padding:8px 14px;background:#0D2847;color:#fff}
+button.ikincil{background:#e9edf3;color:#0D2847}
+button.sil{background:transparent;color:#c62828;padding:6px 8px}
+input{font:inherit;padding:10px 12px;border:1px solid #c9d1dc;border-radius:8px;width:100%}
+label{font-size:13px;color:#6b7280;display:block;margin:10px 0 4px}
+#giris{max-width:380px;margin:60px auto}
+.sekmeler{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.sekme{background:#e9edf3;color:#0D2847;border-radius:20px;padding:7px 14px}
+.sekme.secili{background:#0D2847;color:#fff}
+.sekme.ekle{background:#fff;border:1px dashed #FF9F1C;color:#b36b00}
+#birak{border:2px dashed #9fb3cc;border-radius:14px;padding:34px;text-align:center;color:#4a5a70;background:#fafcff;transition:.15s}
+#birak.ustunde{border-color:#FF9F1C;background:#fff7ea}
+#birak b{color:#0D2847}
+.kuyruk div{font-size:13px;padding:4px 0}
+table{width:100%;border-collapse:collapse}
+td{padding:10px 6px;border-top:1px solid #eef1f5;font-size:14px;vertical-align:middle}
+td.k{color:#6b7280;font-size:12px;white-space:nowrap}
+.tur{display:inline-block;min-width:42px;text-align:center;border-radius:6px;color:#fff;font-size:11px;font-weight:700;padding:4px 6px}
+a.dosya{color:#0D2847;font-weight:600;cursor:pointer;text-decoration:none}
+a.dosya:hover{text-decoration:underline}
+.hata{color:#c62828;font-size:14px;margin-top:10px}
+.gizli{display:none}
+.bos{color:#6b7280;text-align:center;padding:20px}
+.ust{display:flex;gap:10px;align-items:center}
+.ust input{flex:1}
+</style></head><body>
+<header><div class="logo">✓</div><h1>ASME Denetim — Dokümanlar</h1><span class="kim" id="kim"></span><button id="cikisBtn" class="gizli" onclick="cikis()">Çıkış</button></header>
+<main>
+ <div id="giris" class="kart">
+  <h2 style="margin-top:0">Giriş yap</h2>
+  <div style="font-size:13px;color:#6b7280">Telefondaki uygulamayla aynı kullanıcı adı ve şifre.</div>
+  <label>Kullanıcı adı</label><input id="ka" autocomplete="username">
+  <label>Şifre</label><input id="sf" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')girisYap()">
+  <div style="margin-top:16px"><button onclick="girisYap()" style="width:100%;padding:11px">Giriş yap</button></div>
+  <div id="girisHata" class="hata"></div>
+ </div>
+ <div id="ana" class="gizli">
+  <div class="kart">
+   <div class="sekmeler" id="sekmeler"></div>
+   <div id="birak">
+    <div style="font-size:30px">⇪</div>
+    <div>Dosyaları buraya <b>sürükleyip bırakın</b> ya da <button class="ikincil" onclick="document.getElementById('dosyaSec').click()">Dosya seç</button></div>
+    <div style="font-size:12px;margin-top:8px">Seçili sekmeye yüklenir · Dosya başına en fazla 30 MB · Birden çok dosya seçebilirsiniz</div>
+    <input type="file" id="dosyaSec" multiple class="gizli" onchange="dosyalar(this.files);this.value=''">
+   </div>
+   <label>Açıklama (isteğe bağlı, bu yüklemedeki tüm dosyalara eklenir)</label>
+   <input id="aciklama" placeholder="ör. Rev.2, onaylı">
+   <div class="kuyruk" id="kuyruk"></div>
+  </div>
+  <div class="kart">
+   <div class="ust"><h3 id="baslik" style="margin:0;flex:1"></h3><input id="ara" placeholder="Tüm sekmelerde ara…" oninput="ciz()" style="max-width:280px"><button class="ikincil" onclick="yenile()">Yenile</button></div>
+   <table id="liste"></table>
+  </div>
+ </div>
+</main>
+<script>
+var token=null, veri=null, secili=null, MAKS=30*1024*1024;
+function sakla(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}}
+function al(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function cagir(fn,args,ok,hata){var r=google.script.run.withSuccessHandler(ok).withFailureHandler(function(e){var m=(e&&e.message)||String(e);if(m.indexOf('OTURUM:')>=0){cikisYerel();$('girisHata').textContent=m.replace('OTURUM: ','');return}(hata||alert)(m)});r[fn].apply(r,args)}
+function girisYap(){$('girisHata').textContent='Giriş yapılıyor…';cagir('webGiris',[$('ka').value.trim(),$('sf').value],function(r){token=r.token;sakla('asmeToken',token);$('sf').value='';$('girisHata').textContent='';yenile()},function(m){$('girisHata').textContent=m})}
+function cikis(){if(token)cagir('webCikis',[token],function(){});cikisYerel()}
+function cikisYerel(){token=null;sakla('asmeToken',null);$('ana').className='gizli';$('giris').className='kart';$('cikisBtn').className='gizli';$('kim').textContent=''}
+function yenile(){cagir('webOzet',[token],function(o){veri=o;$('giris').className='gizli';$('ana').className='';$('cikisBtn').className='';$('kim').textContent=o.ben.ad;if(!secili||!o.sekmeler.some(function(s){return s.id===secili}))secili=o.sekmeler.length?o.sekmeler[0].id:null;ciz()})}
+function kullanici(id){var k=(veri.kullanicilar||[]).filter(function(x){return x.id===id})[0];return k?k.ad:''}
+function boyut(b){if(!b)return'';if(b<1024)return b+' B';if(b<1048576)return Math.round(b/1024)+' KB';return(b/1048576).toFixed(1)+' MB'}
+function tarih(ms){if(!ms)return'';var d=new Date(ms);return d.toLocaleDateString('tr-TR')+' '+d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})}
+function tur(d){var u=(d.ad.split('.').pop()||'').toLowerCase();if(u==='pdf')return['PDF','#D32F2F'];if(['xls','xlsx','xlsm','csv'].indexOf(u)>=0)return['XLS','#2E7D32'];if(['doc','docx'].indexOf(u)>=0)return['DOC','#1565C0'];if(['dwg','dxf'].indexOf(u)>=0)return['DWG','#6A1B9A'];if((d.mime||'').indexOf('image/')===0)return['IMG','#EF6C00'];return[(u||'DOSYA').slice(0,4).toUpperCase(),'#546E7A']}
+function ciz(){
+ var h='';veri.sekmeler.forEach(function(s){var n=veri.dokumanlar.filter(function(d){return d.sekmeId===s.id}).length;h+='<button class="sekme'+(s.id===secili?' secili':'')+'" onclick="secili=\\''+s.id+'\\';ciz()">'+esc(s.ad)+' ('+n+')</button>'});
+ h+='<button class="sekme ekle" onclick="sekmeEkle()">+ Sekme</button>';$('sekmeler').innerHTML=h;
+ var ara=$('ara').value.trim().toLowerCase(), liste;
+ if(ara){liste=veri.dokumanlar.filter(function(d){return d.ad.toLowerCase().indexOf(ara)>=0||(d.aciklama||'').toLowerCase().indexOf(ara)>=0});$('baslik').textContent='Arama sonuçları'}
+ else{liste=veri.dokumanlar.filter(function(d){return d.sekmeId===secili});var s=veri.sekmeler.filter(function(x){return x.id===secili})[0];$('baslik').textContent=s?s.ad:''}
+ liste.sort(function(a,b){return b.tarih-a.tarih});
+ if(!liste.length){$('liste').innerHTML='<tr><td class="bos">'+(ara?'Sonuç yok':'Bu sekmede doküman yok')+'</td></tr>';return}
+ $('liste').innerHTML=liste.map(function(d){var t=tur(d),sil=(d.yukleyenId===veri.ben.id||veri.ben.rol==='yonetici');var sk=ara?(veri.sekmeler.filter(function(x){return x.id===d.sekmeId})[0]||{}).ad:'';
+  return '<tr><td style="width:56px"><span class="tur" style="background:'+t[1]+'">'+t[0]+'</span></td><td><a class="dosya" onclick="indir(\\''+d.id+'\\')">'+esc(d.ad)+'</a>'+(d.aciklama?'<div style="font-size:12px;color:#4a5a70">'+esc(d.aciklama)+'</div>':'')+'</td><td class="k">'+esc([sk,kullanici(d.yukleyenId),tarih(d.tarih),boyut(d.boyut)].filter(Boolean).join(' · '))+'</td><td style="width:40px">'+(sil?'<button class="sil" title="Sil" onclick="sil(\\''+d.id+'\\')">✕</button>':'')+'</td></tr>'}).join('');
+}
+function sekmeEkle(){var ad=prompt('Yeni sekme adı (ör. NDE Raporları):');if(!ad||!ad.trim())return;cagir('webSekmeEkle',[token,ad.trim()],function(r){secili=r.id;yenile()})}
+function sil(id){var d=veri.dokumanlar.filter(function(x){return x.id===id})[0];if(!confirm('"'+d.ad+'" silinsin mi?'))return;cagir('webSil',[token,id],function(){yenile()})}
+function indir(id){var d=veri.dokumanlar.filter(function(x){return x.id===id})[0];var sat=kuyrukSatir('İndiriliyor: '+d.ad);
+ cagir('webIndir',[token,id],function(r){var b=atob(r.veri),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);var url=URL.createObjectURL(new Blob([u],{type:r.mime||'application/octet-stream'}));var a=document.createElement('a');a.href=url;a.download=r.ad;document.body.appendChild(a);a.click();a.remove();sat.textContent='✓ İndirildi: '+d.ad;setTimeout(function(){sat.remove()},4000)},function(m){sat.textContent='✕ '+d.ad+': '+m})}
+function kuyrukSatir(t){var e=document.createElement('div');e.textContent=t;$('kuyruk').appendChild(e);return e}
+var bekleyen=[],calisiyor=false;
+function dosyalar(fl){if(!secili){alert('Önce bir sekme ekleyin');return}var hedef=secili,ac=$('aciklama').value.trim();
+ for(var i=0;i<fl.length;i++){var f=fl[i];if(f.size>MAKS){kuyrukSatir('✕ '+f.name+': 30 MB sınırını aşıyor');continue}bekleyen.push({f:f,sekme:hedef,ac:ac,sat:kuyrukSatir('⏳ Sırada: '+f.name)})}sirayla()}
+function sirayla(){if(calisiyor||!bekleyen.length)return;calisiyor=true;var is=bekleyen.shift();is.sat.textContent='⇪ Yükleniyor: '+is.f.name+' ('+boyut(is.f.size)+')';
+ var fr=new FileReader();fr.onload=function(){var b64=String(fr.result).split(',')[1]||'';
+  cagir('webYukle',[token,is.sekme,is.f.name,is.f.type||'application/octet-stream',b64,is.ac],function(){is.sat.textContent='✓ Yüklendi: '+is.f.name;calisiyor=false;if(!bekleyen.length){$('aciklama').value='';yenile()}sirayla()},
+  function(m){is.sat.textContent='✕ '+is.f.name+': '+m;calisiyor=false;sirayla()})};
+ fr.onerror=function(){is.sat.textContent='✕ '+is.f.name+': okunamadı';calisiyor=false;sirayla()};fr.readAsDataURL(is.f)}
+var bz=$('birak');['dragenter','dragover'].forEach(function(e){bz.addEventListener(e,function(ev){ev.preventDefault();bz.classList.add('ustunde')})});
+['dragleave','drop'].forEach(function(e){bz.addEventListener(e,function(ev){ev.preventDefault();bz.classList.remove('ustunde')})});
+bz.addEventListener('drop',function(ev){dosyalar(ev.dataTransfer.files)});
+token=al('asmeToken');if(token)yenile();
+</script></body></html>`;

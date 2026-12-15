@@ -94,6 +94,28 @@ fun AyarlarEkrani(vm: AnaVM, ozet: Ozet) {
             }) { Icon(Icons.Filled.Share, null); Spacer(Modifier.width(6.dp)); Text("Davet bilgilerini paylaş") }
         }
 
+        Kart("Bilgisayardan doküman ekle") {
+            Text(
+                "Bu adresi bilgisayarda tarayıcıda açın, aynı kullanıcı adı ve şifreyle giriş yapın. " +
+                    "Dosyaları sürükleyip bırakarak istediğiniz sekmeye yükleyebilirsiniz.",
+                fontSize = 13.sp, color = Gri
+            )
+            Spacer(Modifier.padding(4.dp))
+            Text(vm.depo.url, fontSize = 12.sp, color = Lacivert)
+            Spacer(Modifier.padding(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    ctx.startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_SUBJECT, "ASME Denetim — bilgisayardan doküman yükleme")
+                                .putExtra(Intent.EXTRA_TEXT, vm.depo.url), "Adresi gönder"
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }) { Icon(Icons.Filled.Share, null); Spacer(Modifier.width(6.dp)); Text("Adresi gönder") }
+            }
+        }
+
         Kart("Ekip (${ozet.kullanicilar.size} kişi)") {
             ozet.kullanicilar.sortedWith(compareBy({ !it.yonetici }, { it.ad })).forEachIndexed { i, k ->
                 if (i > 0) HorizontalDivider()
@@ -120,9 +142,9 @@ fun AyarlarEkrani(vm: AnaVM, ozet: Ozet) {
 
         Kart("Bildirimler hakkında") {
             Text(
-                "Uygulama arka planda yaklaşık 15 dakikada bir yeni görev, doküman ve duyuruları kontrol eder. " +
-                    "Ayrıca her sabah denetime kaç gün kaldığını hatırlatır. Bildirim gelmiyorsa telefon ayarlarından " +
-                    "bu uygulama için pil kısıtlamasını kapatın.",
+                "Herkese giden bildirimler: her sabah 08:00'den sonra denetime kalan gün, yeni dokümanlar ve tamamlanan görevler. " +
+                    "Görev atandığında atanan kişiye ayrıca bildirim gider. Uygulama yaklaşık 15 dakikada bir kontrol eder; " +
+                    "bildirim gelmiyorsa telefon ayarlarından bu uygulama için pil kısıtlamasını kapatın.",
                 fontSize = 13.sp, color = Gri
             )
         }
