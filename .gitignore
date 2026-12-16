@@ -6,3 +6,8 @@ dist/
 veri/*
 !veri/.gitkeep
 *.kaynak.json
+IngilizceOgren/local.properties
+IngilizceOgren/.gradle/
+IngilizceOgren/app/build/
+IngilizceOgren/build/
+IngilizceOgren/*.apk

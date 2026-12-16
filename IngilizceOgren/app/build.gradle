@@ -1,0 +1,45 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.tacettin.ingilizce"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.tacettin.ingilizce"
+        minSdk 24
+        targetSdk 34
+        versionCode = Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
+        versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+
+    signingConfigs {
+        imza {
+            // Sabit imza: yeni sürümler eskisinin üzerine (ilerleme silinmeden) kurulabilsin diye.
+            storeFile file("imza.jks")
+            storePassword "ingilizce123"
+            keyAlias "ingilizce"
+            keyPassword "ingilizce123"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.imza
+        }
+        debug {
+            signingConfig signingConfigs.imza
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

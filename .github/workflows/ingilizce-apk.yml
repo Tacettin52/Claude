@@ -1,0 +1,58 @@
+name: Ingilizce Ogren APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "IngilizceOgren/**"
+      - ".github/workflows/ingilizce-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: IngilizceOgren
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JavaScript sozdizimi kontrolu
+        run: for f in app/src/main/assets/www/*.js; do node --check "$f"; done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: APK derle
+        run: gradle assembleRelease --no-daemon
+
+      - name: APK adini duzenle
+        run: cp app/build/outputs/apk/release/app-release.apk IngilizceOgren.apk
+
+      - name: Artifact olarak yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: IngilizceOgren-apk
+          path: IngilizceOgren/IngilizceOgren.apk
+
+      - name: Release olarak yayinla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ingilizce-apk-${{ github.run_number }}
+          name: Ingilizce Ogren (Android) - surum ${{ github.run_number }}
+          body: |
+            Indir: **IngilizceOgren.apk** (asagida, Assets). Telefona indirip acin; "bilinmeyen kaynaklardan yukleme" iznini verin.
+            Yeni surum eskisinin uzerine kurulur, ilerlemeniz silinmez.
+            Degisiklik: ${{ github.event.head_commit.message }}
+          files: IngilizceOgren/IngilizceOgren.apk
+          make_latest: false
