@@ -11,3 +11,8 @@ IngilizceOgren/.gradle/
 IngilizceOgren/app/build/
 IngilizceOgren/build/
 IngilizceOgren/*.apk
+VideoOynatici/local.properties
+VideoOynatici/.gradle/
+VideoOynatici/app/build/
+VideoOynatici/build/
+VideoOynatici/*.apk
