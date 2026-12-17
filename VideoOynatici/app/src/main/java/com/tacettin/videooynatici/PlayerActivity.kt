@@ -109,6 +109,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
@@ -437,7 +438,18 @@ fun PlayerScreen(act: PlayerActivity) {
                         var startBright = 0.5f
                         var startVol = 0
                         var target = 0L
+                        var wasPlaying = false
+                        var lastSeekAt = 0L
                         val maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        fun endScrub() {
+                            if (mode == 1) {
+                                // Bırakınca tam kareye git, oynuyorsa devam et
+                                player.setSeekParameters(SeekParameters.EXACT)
+                                player.seekTo(target)
+                                if (wasPlaying) player.play()
+                            }
+                            mode = 0
+                        }
                         detectDragGestures(
                             onDragStart = { o ->
                                 mode = 0; acc = Offset.Zero; startX = o.x
@@ -445,16 +457,20 @@ fun PlayerScreen(act: PlayerActivity) {
                                 startBright = act.currentBrightness()
                                 startVol = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                             },
-                            onDragEnd = {
-                                if (mode == 1) player.seekTo(target)
-                                mode = 0
-                            },
-                            onDragCancel = { mode = 0 },
+                            onDragEnd = { endScrub() },
+                            onDragCancel = { endScrub() },
                             onDrag = { change, d ->
                                 change.consume()
                                 acc += d
                                 if (mode == 0) {
                                     mode = if (abs(acc.x) > abs(acc.y)) 1 else if (startX < size.width / 2f) 2 else 3
+                                    if (mode == 1) {
+                                        // Kaydırma başladı: videoyu durdurup parmağı takip ettir
+                                        wasPlaying = player.isPlaying
+                                        player.pause()
+                                        player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                                        lastSeekAt = 0L
+                                    }
                                 }
                                 when (mode) {
                                     1 -> {
@@ -462,6 +478,12 @@ fun PlayerScreen(act: PlayerActivity) {
                                         val delta = (acc.x / size.width * 120_000f).toLong()
                                         val max = if (dur != C.TIME_UNSET && dur > 0) dur else Long.MAX_VALUE
                                         target = (startPos + delta).coerceIn(0L, max)
+                                        // Görüntü parmakla birlikte kaysın (saniyede ~16 kare güncelle)
+                                        val nowMs = android.os.SystemClock.uptimeMillis()
+                                        if (nowMs - lastSeekAt > 60) {
+                                            lastSeekAt = nowMs
+                                            player.seekTo(target)
+                                        }
                                         val sign = if (delta >= 0) "+" else "−"
                                         showHint("$sign${abs(delta) / 1000} sn\n${formatTime(target)}")
                                     }
@@ -617,8 +639,13 @@ fun PlayerScreen(act: PlayerActivity) {
                                 Text(formatTime(shownPos), color = Color.White, fontSize = 13.sp)
                                 Slider(
                                     value = (seeking ?: position.toFloat()).coerceIn(0f, duration.coerceAtLeast(1L).toFloat()),
-                                    onValueChange = { seeking = it; touch++ },
+                                    onValueChange = {
+                                        seeking = it; touch++
+                                        player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                                        player.seekTo(it.toLong())
+                                    },
                                     onValueChangeFinished = {
+                                        player.setSeekParameters(SeekParameters.EXACT)
                                         seeking?.let { player.seekTo(it.toLong()) }
                                         seeking = null
                                     },
