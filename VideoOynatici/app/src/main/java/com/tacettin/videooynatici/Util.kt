@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.content.FileProvider
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
 import coil.decode.VideoFrameDecoder
 import java.io.File
 import java.io.IOException
@@ -26,7 +28,12 @@ import java.util.Locale
 class App : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
-            .components { add(VideoFrameDecoder.Factory()) }
+            .components {
+                add(ThumbFetcher.Factory(this@App))
+                add(ThumbKeyer())
+                add(VideoFrameDecoder.Factory())
+                if (Build.VERSION.SDK_INT >= 28) add(ImageDecoderDecoder.Factory()) else add(GifDecoder.Factory())
+            }
             .crossfade(true)
             .build()
 }
