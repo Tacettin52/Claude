@@ -6,7 +6,7 @@ Samsung Video benzeri oynatıcı + güçlü kesme/birleştirme aracı.
 - Klasörlere göre video kütüphanesi, arama, sıralama
 - Hız: alt çubukta her zaman görünen **− 1.0x +** düğmesi (0.25 adım), dokununca 0.25x–4x hız paneli (0.05 hassasiyet)
 - Ekrana basılı tut = geçici 2x hız
-- Çift dokun: ±10 sn · Yatay kaydır: ileri/geri sar · Sol dikey: parlaklık · Sağ dikey: ses
+- Yatay kaydır: ileri/geri sar · Sol dikey: parlaklık · Sağ dikey: ses
 - Ekran kilidi, görüntü oranı (sığdır/kırp/esnet), döndürme, küçük pencere (PiP)
 - Kaldığı yerden devam, klasördeki önceki/sonraki video
 

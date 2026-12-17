@@ -19,6 +19,15 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import android.content.Intent
+import android.view.LayoutInflater
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.core.content.IntentCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
@@ -173,12 +182,16 @@ class PlayerActivity : ComponentActivity() {
             names.addAll(intent.getStringArrayListExtra(EXTRA_NAMES) ?: arrayListOf())
             index = intent.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, uris.size - 1)
         } else {
-            val d = intent.data
-            if (d == null) {
-                finish(); return
+            when (intent.action) {
+                Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.add(it) }
+                Intent.ACTION_SEND_MULTIPLE ->
+                    IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.addAll(it) }
+                else -> intent.data?.let { uris.add(it) }
             }
-            uris.add(d)
-            names.add(displayName(this, d))
+            if (uris.isEmpty()) {
+                toast(this, "Video açılamadı"); finish(); return
+            }
+            uris.forEach { names.add(displayName(this, it)) }
         }
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -328,6 +341,11 @@ fun PlayerScreen(act: PlayerActivity) {
     var hasPrev by remember { mutableStateOf(false) }
     var orientationDone by remember { mutableStateOf(false) }
 
+    // Yakınlaştırma
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var pinching by remember { mutableStateOf(false) }
+
     // Seçim (kes) durumu
     val scope = rememberCoroutineScope()
     val segments = remember { mutableStateListOf<Segment>() }
@@ -456,6 +474,7 @@ fun PlayerScreen(act: PlayerActivity) {
                 orientationDone = false
                 segments.clear()
                 selStart = null
+                zoom = 1f; pan = Offset.Zero
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -504,15 +523,21 @@ fun PlayerScreen(act: PlayerActivity) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { c ->
-                PlayerView(c).apply {
-                    useController = false
+                // TextureView: iki parmakla yakınlaştırma için gerekli
+                (LayoutInflater.from(c).inflate(R.layout.player_view, null) as PlayerView).apply {
                     this.player = player
                     keepScreenOn = true
-                    setShutterBackgroundColor(android.graphics.Color.BLACK)
                 }
             },
             update = { it.resizeMode = RESIZE_MODES[resize] },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = pan.x
+                    translationY = pan.y
+                },
         )
 
         if (!act.pipMode) {
@@ -523,17 +548,8 @@ fun PlayerScreen(act: PlayerActivity) {
                     .pointerInput(locked) {
                         detectTapGestures(
                             onTap = { controls = !controls; touch++ },
-                            onDoubleTap = { o ->
-                                if (!locked) {
-                                    if (o.x < size.width / 2f) {
-                                        seekBy(-10_000); showHint("⏪  10 sn")
-                                    } else {
-                                        seekBy(10_000); showHint("10 sn  ⏩")
-                                    }
-                                }
-                            },
                             onLongPress = {
-                                if (!locked && player.isPlaying) {
+                                if (!locked && !pinching && player.isPlaying) {
                                     boosting = true
                                     player.setPlaybackSpeed(if (speed < 2f) 2f else 4f)
                                 }
@@ -577,8 +593,15 @@ fun PlayerScreen(act: PlayerActivity) {
                             },
                             onDragEnd = { endScrub() },
                             onDragCancel = { endScrub() },
-                            onDrag = { change, d ->
+                            onDrag = drag@{ change, d ->
                                 change.consume()
+                                if (zoom > 1.01f) {
+                                    // Yakınlaştırılmışken tek parmak görüntüyü gezdirir
+                                    val mx = (zoom - 1f) * size.width / 2f
+                                    val my = (zoom - 1f) * size.height / 2f
+                                    pan = Offset((pan.x + d.x).coerceIn(-mx, mx), (pan.y + d.y).coerceIn(-my, my))
+                                    return@drag
+                                }
                                 acc += d
                                 if (mode == 0) {
                                     mode = if (abs(acc.x) > abs(acc.y)) 1 else if (startX < size.width / 2f) 2 else 3
@@ -619,7 +642,48 @@ fun PlayerScreen(act: PlayerActivity) {
                             },
                         )
                     }
+                    .pointerInput(locked) {
+                        if (locked) return@pointerInput
+                        // İki parmakla yakınlaştırma / uzaklaştırma
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            do {
+                                val event = awaitPointerEvent()
+                                if (event.changes.count { it.pressed } >= 2) {
+                                    pinching = true
+                                    val z = (zoom * event.calculateZoom()).coerceIn(1f, 5f)
+                                    val mx = (z - 1f) * size.width / 2f
+                                    val my = (z - 1f) * size.height / 2f
+                                    val p = pan + event.calculatePan()
+                                    zoom = z
+                                    pan = if (z <= 1.01f) Offset.Zero else Offset(p.x.coerceIn(-mx, mx), p.y.coerceIn(-my, my))
+                                    showHint("🔍  ${fmtSpeed((z * 10f).roundToInt() / 10f)}x")
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
+                            if (pinching && zoom <= 1.05f) {
+                                zoom = 1f; pan = Offset.Zero
+                            }
+                            pinching = false
+                        }
+                    }
             )
+
+            if (zoom > 1.01f && controls) {
+                Text(
+                    "🔍 ${fmtSpeed((zoom * 10f).roundToInt() / 10f)}x  ·  Sıfırla",
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(top = 64.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0x99000000))
+                        .clickable { zoom = 1f; pan = Offset.Zero; touch++ }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                )
+            }
 
             hint?.let {
                 Text(
