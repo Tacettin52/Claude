@@ -289,7 +289,7 @@ fun GalleryRoot(pick: PickRequest?) {
             else PinGate(onUnlocked = { Gallery.hiddenUnlocked = true }, onBack = ::back)
         }
         Screen.Search -> SearchScreen(::back)
-        Screen.SettingsScreen -> SettingsScreen(::back)
+        Screen.SettingsScreen -> SettingsScreen(::back, onOpenHidden = { go(Screen.Hidden) })
     }
 }
 
@@ -298,7 +298,7 @@ fun GalleryRoot(pick: PickRequest?) {
 @Composable
 fun HomeScreen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(1) }
     val sel = remember { Selection() }
     val bar: @Composable () -> Unit = {
         if (!sel.active) {
@@ -406,7 +406,6 @@ fun AlbumsTab(go: (Screen) -> Unit, bar: @Composable () -> Unit) {
                     SpecialRow(Icons.Filled.Favorite, Color(0xFFEF5350), "Favoriler", favCount) { go(Screen.Favorites) }
                     SpecialRow(Icons.Filled.PlayCircle, Mavi, "Videolar", vidCount) { go(Screen.Videos) }
                     SpecialRow(Icons.Filled.Screenshot, Color(0xFF81C784), "Ekran görüntüleri", shotCount) { go(Screen.Screenshots) }
-                    SpecialRow(Icons.Filled.Lock, Color(0xFFFFB74D), "Gizli Albüm", null) { go(Screen.Hidden) }
                     if (Build.VERSION.SDK_INT >= 30) {
                         SpecialRow(Icons.Filled.Delete, Color.Gray, "Çöp Kutusu", Gallery.trash.size) { go(Screen.Trash) }
                     }
@@ -832,7 +831,7 @@ fun SearchScreen(onBack: () -> Unit) {
 // ======================= Ayarlar =======================
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenHidden: () -> Unit) {
     val ctx = LocalContext.current
     var cols by remember { mutableIntStateOf(Store.columns(ctx)) }
     var month by remember { mutableStateOf(Store.groupByMonth(ctx)) }
@@ -889,6 +888,12 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             SettingTitle("Gizli Albüm")
+            Text("Gizli Albüm uygulamanın hiçbir yerinde görünmez, yalnızca buradan açılır.", color = Color.Gray, fontSize = 13.sp)
+            Button(onClick = onOpenHidden) {
+                Icon(Icons.Filled.Lock, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Gizli Albümü aç")
+            }
             SwitchRow("Parmak izi / yüz ile aç", bio) { bio = it; Store.setUseBiometric(ctx, it) }
             OutlinedButton(onClick = { pinDialog = true }) { Text(if (Store.hasPin(ctx)) "PIN'i değiştir" else "PIN oluştur") }
 
