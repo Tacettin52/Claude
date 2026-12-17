@@ -323,57 +323,33 @@ fun EditorScreen(act: EditorActivity, uri: Uri, name: String) {
             .filter { it.len >= 100 }
         if (segs.isEmpty()) return
         val out = File(ctx.cacheDir, "kesit_${System.currentTimeMillis()}.mp4")
-        val items = segs.map { s ->
-            val mi = MediaItem.Builder()
-                .setUri(uri)
-                .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(s.startMs)
-                        .setEndPositionMs(s.endMs)
-                        .build()
-                )
-                .build()
-            EditedMediaItem.Builder(mi).setRemoveAudio(removeAudio).build()
-        }
-        val composition = Composition.Builder(EditedMediaItemSequence(items))
-            .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
-            .build()
         val finalName = outName.ifBlank { "video_kesit" }
         export = ExportState.Running(0)
         act.keepScreenOn(true)
-
-        val t = Transformer.Builder(ctx)
-            .setVideoMimeType(MimeTypes.VIDEO_H264)
-            .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    act.transformer = null
-                    act.exportFile = null
-                    scope.launch {
-                        val r = withContext(Dispatchers.IO) { runCatching { VideoSaver.save(ctx, out, finalName) } }
-                        out.delete()
-                        act.keepScreenOn(false)
-                        export = r.fold(
-                            { ExportState.Done(it, finalName) },
-                            { ExportState.Failed("Galeriye kaydedilemedi: ${it.message}") },
-                        )
-                    }
-                }
-
-                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                    act.transformer = null
-                    act.exportFile = null
+        val t = SegmentExporter.start(
+            ctx, uri, segs, removeAudio, out,
+            onCompleted = {
+                act.transformer = null
+                act.exportFile = null
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { runCatching { VideoSaver.save(ctx, out, finalName) } }
                     out.delete()
                     act.keepScreenOn(false)
-                    export = ExportState.Failed(
-                        "Video oluşturulamadı (${exportException.errorCodeName}).\n${exportException.message ?: ""}"
+                    export = r.fold(
+                        { ExportState.Done(it, finalName) },
+                        { ExportState.Failed("Galeriye kaydedilemedi: ${it.message}") },
                     )
                 }
-            })
-            .build()
+            },
+            onError = { msg ->
+                act.transformer = null
+                act.exportFile = null
+                act.keepScreenOn(false)
+                export = ExportState.Failed(msg)
+            },
+        )
         act.transformer = t
         act.exportFile = out
-        t.start(composition, out.absolutePath)
         scope.launch {
             val h = ProgressHolder()
             while (act.transformer === t) {
@@ -656,47 +632,14 @@ fun EditorScreen(act: EditorActivity, uri: Uri, name: String) {
         )
     }
 
-    // ---- Dışa aktarma pencereleri ----
-    when (val st = export) {
-        is ExportState.Running -> AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Video oluşturuluyor…") },
-            text = {
-                Column {
-                    LinearProgressIndicator(progress = { st.progress / 100f }, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(8.dp))
-                    Text("%${st.progress} · ${segments.size} parça birleştiriliyor")
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { act.cancelExport(); export = ExportState.Idle }) { Text("İptal") }
-            },
-        )
-        is ExportState.Done -> AlertDialog(
-            onDismissRequest = { export = ExportState.Idle },
-            title = { Text("Kaydedildi ✓") },
-            text = { Text("\"${st.name}.mp4\" Filmler/VideoOynatici klasörüne kaydedildi.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    export = ExportState.Idle
-                    openPlayer(ctx, listOf(st.uri), listOf(st.name), 0)
-                }) { Text("Oynat") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { shareVideo(ctx, st.uri) }) { Text("Paylaş") }
-                    TextButton(onClick = { export = ExportState.Idle }) { Text("Tamam") }
-                }
-            },
-        )
-        is ExportState.Failed -> AlertDialog(
-            onDismissRequest = { export = ExportState.Idle },
-            title = { Text("Hata") },
-            text = { Text(st.msg) },
-            confirmButton = { TextButton(onClick = { export = ExportState.Idle }) { Text("Tamam") } },
-        )
-        ExportState.Idle -> {}
-    }
+    ExportDialogs(
+        state = export,
+        partCount = segments.size,
+        onCancel = { act.cancelExport(); export = ExportState.Idle },
+        onDismiss = { export = ExportState.Idle },
+        onPlay = { export = ExportState.Idle; openPlayer(ctx, listOf(it.uri), listOf(it.name), 0) },
+        onShare = { shareVideo(ctx, it.uri) },
+    )
 }
 
 @Composable

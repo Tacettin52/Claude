@@ -18,7 +18,24 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Size
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -127,6 +144,21 @@ class PlayerActivity : ComponentActivity() {
     lateinit var prefs: Prefs
     var pipMode by mutableStateOf(false)
     var userRotated = false
+    var transformer: androidx.media3.transformer.Transformer? = null
+    var exportFile: java.io.File? = null
+
+    fun keepScreenOn(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    fun cancelExport() {
+        transformer?.cancel()
+        transformer = null
+        exportFile?.delete()
+        exportFile = null
+        keepScreenOn(false)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -242,7 +274,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (::player.isInitialized && player.isPlaying) enterPip()
+        if (::player.isInitialized && player.isPlaying && transformer == null) enterPip()
     }
 
     override fun onStop() {
@@ -254,6 +286,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        cancelExport()
         if (::player.isInitialized) {
             savePos()
             player.release()
@@ -295,6 +328,16 @@ fun PlayerScreen(act: PlayerActivity) {
     var hasPrev by remember { mutableStateOf(false) }
     var orientationDone by remember { mutableStateOf(false) }
 
+    // Seçim (kes) durumu
+    val scope = rememberCoroutineScope()
+    val segments = remember { mutableStateListOf<Segment>() }
+    var selStart by remember { mutableStateOf<Long?>(null) }
+    var nextSegId by remember { mutableLongStateOf(1L) }
+    var saveDialog by remember { mutableStateOf(false) }
+    var outName by remember { mutableStateOf("") }
+    var removeAudio by remember { mutableStateOf(false) }
+    var export by remember { mutableStateOf<ExportState>(ExportState.Idle) }
+
     fun showHint(t: String) {
         hint = t; hintKey++
     }
@@ -313,6 +356,79 @@ fun PlayerScreen(act: PlayerActivity) {
         if (t < 0) t = 0
         if (d != C.TIME_UNSET && d > 0 && t > d) t = d
         player.seekTo(t)
+    }
+
+    fun toggleSelection() {
+        val now = player.currentPosition.coerceAtLeast(0L)
+        val s = selStart
+        if (s == null) {
+            selStart = now
+            showHint("●  Seçim başladı  ${formatTime(now)}")
+        } else {
+            val a = minOf(s, now)
+            val b = maxOf(s, now)
+            selStart = null
+            if (b - a < 300) {
+                showHint("Seçim iptal (çok kısa)")
+            } else {
+                segments.add(Segment(nextSegId++, a, b))
+                showHint("■  Parça ${segments.size} eklendi\n${formatTime(a)} → ${formatTime(b)}")
+            }
+        }
+        touch++
+    }
+
+    fun undoSelection() {
+        if (selStart != null) {
+            selStart = null; showHint("Seçim iptal edildi")
+        } else if (segments.isNotEmpty()) {
+            segments.removeAt(segments.size - 1); showHint("Son parça silindi")
+        }
+        touch++
+    }
+
+    fun startExport() {
+        val src = act.currentUri() ?: return
+        val segs = segments.toList()
+        if (segs.isEmpty()) return
+        player.pause()
+        val out = java.io.File(ctx.cacheDir, "kesit_${System.currentTimeMillis()}.mp4")
+        val finalName = outName.ifBlank { "video_kesit" }
+        export = ExportState.Running(0)
+        act.keepScreenOn(true)
+        val t = SegmentExporter.start(
+            ctx, src, segs, removeAudio, out,
+            onCompleted = {
+                act.transformer = null
+                act.exportFile = null
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { runCatching { VideoSaver.save(ctx, out, finalName) } }
+                    out.delete()
+                    act.keepScreenOn(false)
+                    export = r.fold(
+                        { segments.clear(); ExportState.Done(it, finalName) },
+                        { ExportState.Failed("Galeriye kaydedilemedi: ${it.message}") },
+                    )
+                }
+            },
+            onError = { msg ->
+                act.transformer = null
+                act.exportFile = null
+                act.keepScreenOn(false)
+                export = ExportState.Failed(msg)
+            },
+        )
+        act.transformer = t
+        act.exportFile = out
+        scope.launch {
+            val h = androidx.media3.transformer.ProgressHolder()
+            while (act.transformer === t) {
+                if (t.getProgress(h) == androidx.media3.transformer.Transformer.PROGRESS_STATE_AVAILABLE) {
+                    export = ExportState.Running(h.progress)
+                }
+                delay(250)
+            }
+        }
     }
 
     fun applyOrientation(vs: VideoSize) {
@@ -338,6 +454,8 @@ fun PlayerScreen(act: PlayerActivity) {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 title = item?.mediaMetadata?.title?.toString() ?: ""
                 orientationDone = false
+                segments.clear()
+                selStart = null
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -588,25 +706,13 @@ fun PlayerScreen(act: PlayerActivity) {
                             IconButton(onClick = { act.enterPip() }) {
                                 Icon(Icons.Filled.PictureInPictureAlt, "Küçük pencere", tint = Color.White)
                             }
-                            Row(
-                                Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Mavi)
-                                    .clickable { act.openEditorHere() }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Filled.ContentCut, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Düzenle", color = Color.White, fontWeight = FontWeight.Medium)
-                            }
-                            Spacer(Modifier.width(6.dp))
+Spacer(Modifier.width(6.dp))
                         }
 
                         // ---- Orta düğmeler ----
                         Row(
                             Modifier.align(Alignment.Center),
-                            horizontalArrangement = Arrangement.spacedBy(22.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RoundIcon(Icons.Filled.SkipPrevious, "Önceki", enabled = hasPrev) { player.seekToPreviousMediaItem(); touch++ }
@@ -637,6 +743,22 @@ fun PlayerScreen(act: PlayerActivity) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 val shownPos = seeking?.toLong() ?: position
                                 Text(formatTime(shownPos), color = Color.White, fontSize = 13.sp)
+                                Box(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                Canvas(Modifier.matchParentSize().padding(horizontal = 4.dp)) {
+                                    val dur = duration.coerceAtLeast(1L).toFloat()
+                                    val y = size.height - 3.dp.toPx()
+                                    val hh = 5.dp.toPx()
+                                    segments.forEachIndexed { i, sg ->
+                                        val x1 = sg.startMs / dur * size.width
+                                        val x2 = sg.endMs / dur * size.width
+                                        drawRect(segColor(i), Offset(x1, y - hh), Size((x2 - x1).coerceAtLeast(3f), hh))
+                                    }
+                                    selStart?.let { st ->
+                                        val a = minOf(st, position) / dur * size.width
+                                        val b = maxOf(st, position) / dur * size.width
+                                        drawRect(Color(0xFFE53935), Offset(a, y - hh), Size((b - a).coerceAtLeast(3f), hh))
+                                    }
+                                }
                                 Slider(
                                     value = (seeking ?: position.toFloat()).coerceIn(0f, duration.coerceAtLeast(1L).toFloat()),
                                     onValueChange = {
@@ -655,8 +777,9 @@ fun PlayerScreen(act: PlayerActivity) {
                                         activeTrackColor = Mavi,
                                         inactiveTrackColor = Color.White.copy(alpha = 0.3f),
                                     ),
-                                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
+                                }
                                 Text(formatTime(duration), color = Color.White, fontSize = 13.sp)
                             }
                             Row(
@@ -713,6 +836,117 @@ fun PlayerScreen(act: PlayerActivity) {
                     }
                 }
             }
+
+            if (!locked) {
+                val active = selStart != null
+                val portrait = conf.orientation != Configuration.ORIENTATION_LANDSCAPE
+                Column(
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .offset(y = if (portrait) 170.dp else 0.dp)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(end = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    // Başlat / Durdur
+                    Box(
+                        Modifier
+                            .size(66.dp)
+                            .clip(CircleShape)
+                            .background(if (active) Color(0xE6E53935) else Color(0x88000000))
+                            .border(2.dp, if (active) Color.White else Mavi, CircleShape)
+                            .clickable { toggleSelection() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                if (active) Icons.Filled.Stop else Icons.Filled.ContentCut, null,
+                                tint = Color.White, modifier = Modifier.size(24.dp),
+                            )
+                            Text(
+                                if (active) secText((position - (selStart ?: 0L)).coerceAtLeast(0L)) + " sn" else "Başlat",
+                                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    if (active || segments.isNotEmpty()) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x88000000))
+                                .clickable { undoSelection() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, "Geri al", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    if (segments.isNotEmpty() && !active) {
+                        Box(
+                            Modifier
+                                .size(66.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xE62E7D32))
+                                .clickable {
+                                    player.pause()
+                                    if (outName.isBlank()) outName = title.substringBeforeLast('.') + "_kesit"
+                                    saveDialog = true
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Filled.Save, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                Text("Kaydet (${segments.size})", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (saveDialog) {
+                val total = segments.sumOf { it.len }
+                AlertDialog(
+                    onDismissRequest = { saveDialog = false },
+                    title = { Text("Seçimleri kaydet") },
+                    text = {
+                        Column {
+                            Text("${segments.size} parça (toplam ${secText(total)} sn) sırayla tek videoda birleştirilecek.")
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = outName,
+                                onValueChange = { outName = it },
+                                label = { Text("Yeni video adı") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                Modifier.fillMaxWidth().clickable { removeAudio = !removeAudio },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = removeAudio, onCheckedChange = { removeAudio = it })
+                                Text("Sesi kaldır")
+                            }
+                            TextButton(onClick = { segments.clear(); saveDialog = false }) {
+                                Text("Tüm seçimleri sil", color = Color(0xFFEF5350))
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = { saveDialog = false; startExport() }) { Text("Kaydet") }
+                    },
+                    dismissButton = { TextButton(onClick = { saveDialog = false }) { Text("Vazgeç") } },
+                )
+            }
+
+            ExportDialogs(
+                state = export,
+                partCount = segments.size,
+                onCancel = { act.cancelExport(); export = ExportState.Idle },
+                onDismiss = { export = ExportState.Idle },
+                onPlay = { export = ExportState.Idle; openPlayer(ctx, listOf(it.uri), listOf(it.name), 0) },
+                onShare = { shareVideo(ctx, it.uri) },
+            )
 
             if (speedPanel) {
                 SpeedPanel(speed = speed, onSpeed = { applySpeed(it) }, onClose = { speedPanel = false })
