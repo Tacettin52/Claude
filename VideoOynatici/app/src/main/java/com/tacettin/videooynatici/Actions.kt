@@ -103,7 +103,9 @@ class MediaActions(
         if (!trashSupported) {
             deleteForever(list, done); return
         }
-        val pi = MediaStore.createTrashRequest(cr, list.map { it.uri }, true)
+        val pi = runCatching { MediaStore.createTrashRequest(cr, list.map { it.uri }, true) }.getOrElse {
+            toast(ctx, "Bu öğe buradan silinemiyor (galeri dışı bir kaynaktan açılmış)"); return
+        }
         ask(pi.intentSender) { ok ->
             if (ok) {
                 toast(ctx, "${list.size} öğe çöp kutusuna taşındı"); reload(); done()
@@ -130,7 +132,9 @@ class MediaActions(
             toast(ctx, "${hidden.size} öğe kalıcı olarak silindi"); reload(); done(); return
         }
         if (Build.VERSION.SDK_INT >= 30) {
-            val pi = MediaStore.createDeleteRequest(cr, normal.map { it.uri })
+            val pi = runCatching { MediaStore.createDeleteRequest(cr, normal.map { it.uri }) }.getOrElse {
+                toast(ctx, "Bu öğe buradan silinemiyor"); return
+            }
             ask(pi.intentSender) { ok ->
                 if (ok) {
                     toast(ctx, "${items.size} öğe kalıcı olarak silindi"); reload(); done()

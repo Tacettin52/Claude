@@ -33,6 +33,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -447,6 +448,29 @@ fun PlayerScreen(act: PlayerActivity) {
                 delay(250)
             }
         }
+    }
+
+    val mediaActions = rememberMediaActions()
+    var confirmDelete by remember { mutableStateOf<Media?>(null) }
+
+    fun currentMedia(): Media? {
+        val u = act.currentUri() ?: return null
+        val base = MediaRepo.fromUri(ctx, u, "video/*").copy(name = title.ifBlank { displayName(ctx, u) })
+        val f = if (u.scheme == "file") u.path?.let { java.io.File(it) } else null
+        return if (f != null && f.absolutePath.startsWith(java.io.File(ctx.filesDir, "gizli").absolutePath)) base.copy(hiddenFile = f) else base
+    }
+
+    fun removeFromPlaylist() {
+        val i = player.currentMediaItemIndex
+        if (player.mediaItemCount <= 1) act.finish() else player.removeMediaItem(i)
+    }
+
+    fun deleteCurrent() {
+        val m = currentMedia() ?: return
+        player.pause()
+        if (m.isHidden || !mediaActions.trashSupported) confirmDelete = m
+        else mediaActions.trash(listOf(m)) { removeFromPlaylist() }
+        touch++
     }
 
     fun applyOrientation(vs: VideoSize) {
@@ -885,6 +909,10 @@ Spacer(Modifier.width(6.dp))
                                         Icon(Icons.Filled.Add, "Hızlandır", tint = Color.White)
                                     }
                                 }
+                                Row {
+                                IconButton(onClick = { deleteCurrent() }) {
+                                    Icon(Icons.Filled.Delete, "Sil", tint = Color.White)
+                                }
                                 IconButton(onClick = {
                                     act.userRotated = true
                                     act.requestedOrientation =
@@ -894,6 +922,7 @@ Spacer(Modifier.width(6.dp))
                                     touch++
                                 }) {
                                     Icon(Icons.Filled.ScreenRotation, "Döndür", tint = Color.White)
+                                }
                                 }
                             }
                         }
@@ -1000,6 +1029,14 @@ Spacer(Modifier.width(6.dp))
                         Button(onClick = { saveDialog = false; startExport() }) { Text("Kaydet") }
                     },
                     dismissButton = { TextButton(onClick = { saveDialog = false }) { Text("Vazgeç") } },
+                )
+            }
+
+            confirmDelete?.let { m ->
+                ConfirmDialog(
+                    "Videoyu sil", "\"${m.name}\" kalıcı olarak silinecek.", "Sil",
+                    onConfirm = { mediaActions.deleteForever(listOf(m)) { removeFromPlaylist() } },
+                    onDismiss = { confirmDelete = null },
                 )
             }
 
