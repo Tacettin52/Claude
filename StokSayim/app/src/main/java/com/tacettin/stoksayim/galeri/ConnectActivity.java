@@ -13,7 +13,16 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
@@ -24,6 +33,7 @@ public class ConnectActivity extends Activity {
     private EditText hostIn;
     private LinearLayout found;
     private TextView status;
+    private TextView bekleme;
     private NsdManager nsd;
     private final List<NsdManager.DiscoveryListener> discs = new ArrayList<>();
     private final ArrayDeque<NsdServiceInfo> queue = new ArrayDeque<>();
@@ -41,7 +51,8 @@ public class ConnectActivity extends Activity {
         found = new LinearLayout(this);
         found.setOrientation(LinearLayout.VERTICAL);
         l.addView(found);
-        found.addView(Ui.text(this, "(aranıyor…)"));
+        bekleme = Ui.text(this, "(aranıyor…)");
+        found.addView(bekleme);
 
         l.addView(Ui.text(this, "\nYa da adresi elle yazın:"));
         hostIn = Ui.input(this, "Cihaz adresi, ör. 192.168.1.23", false);
@@ -61,6 +72,7 @@ public class ConnectActivity extends Activity {
     protected void onResume() {
         super.onResume();
         startDiscovery();
+        tara();
     }
 
     @Override
@@ -128,6 +140,71 @@ public class ConnectActivity extends Activity {
                 resolveNext();
             }
         });
+    }
+
+    /**
+     * Yedek arama: mDNS duyurusu engellenen ağlarda (Huawei, şirket Wi-Fi'leri)
+     * aynı alt ağdaki 254 adresi doğrudan yoklar.
+     */
+    private void tara() {
+        final int my = attempt;
+        List<String> ips = ServerService.localIps();
+        if (ips.isEmpty()) {
+            bekleme.setText("Bu telefon Wi-Fi'ye bağlı değil.");
+            return;
+        }
+        String ben = ips.get(0);
+        String onek = ben.substring(0, ben.lastIndexOf('.') + 1);
+        bekleme.setText("(aranıyor… " + onek + "x)");
+        ExecutorService havuz = Executors.newFixedThreadPool(32);
+        AtomicInteger kalan = new AtomicInteger(254);
+        for (int i = 1; i <= 254; i++) {
+            final String ip = onek + i;
+            havuz.execute(() -> {
+                try {
+                    if (!ip.equals(ben) && my == attempt) {
+                        String ad = yokla(ip);
+                        if (ad != null) runOnUiThread(() -> addFound(ad, ip + ":" + ServerService.PORT));
+                    }
+                } finally {
+                    if (kalan.decrementAndGet() == 0) runOnUiThread(() -> {
+                        if (seen.isEmpty()) bekleme.setText("Cihaz bulunamadı.\n"
+                                + "• Diğer telefonda Stok Sayım bir kez açılıp fotoğraf izni verildi mi?\n"
+                                + "• İki telefon aynı Wi-Fi'de mi? (misafir ağları cihazları birbirinden ayırır)\n"
+                                + "• Huawei/Xiaomi gibi telefonlarda pil tasarrufu uygulamayı kapatmış olabilir: "
+                                + "diğer telefonda Stok Sayım'ı bir kez açın, sonra burada geri çıkıp tekrar girin.");
+                    });
+                }
+            });
+        }
+        havuz.shutdown();
+    }
+
+    private static String yokla(String ip) {
+        Socket so = new Socket();
+        try {
+            so.connect(new InetSocketAddress(ip, ServerService.PORT), 400);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            try { so.close(); } catch (Exception ignored) { }
+        }
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL("http://" + ip + ":" + ServerService.PORT + "/ping").openConnection();
+            c.setConnectTimeout(1500);
+            c.setReadTimeout(3000);
+            c.setRequestProperty("X-Key", Anahtar.STOK);
+            if (c.getResponseCode() != 200) return null;
+            try (InputStream in = c.getInputStream()) {
+                String ad = new JSONObject(new String(Net.readAll(in), StandardCharsets.UTF_8)).optString("name");
+                return ad.isEmpty() ? ip : ad;
+            }
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
     }
 
     private void addFound(String name, String addr) {
