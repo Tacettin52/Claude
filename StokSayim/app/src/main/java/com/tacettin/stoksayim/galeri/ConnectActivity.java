@@ -14,8 +14,6 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -26,7 +24,6 @@ public class ConnectActivity extends Activity {
     private TextView status;
     private NsdManager nsd;
     private final List<NsdManager.DiscoveryListener> discs = new ArrayList<>();
-    private EditText keyIn;
     private final ArrayDeque<NsdServiceInfo> queue = new ArrayDeque<>();
     private boolean resolving;
     private final Set<String> seen = new HashSet<>();
@@ -38,7 +35,7 @@ public class ConnectActivity extends Activity {
         super.onCreate(b);
         LinearLayout l = Ui.column(this);
         l.addView(Ui.title(this, "Başka cihazın galerisi"));
-        l.addView(Ui.text(this, "Aynı Wi-Fi'de bulunan paylaşan cihazlar (dokunarak bağlan):"));
+        l.addView(Ui.text(this, "Aynı Wi-Fi'de Stok Sayım kurulu cihazlar (dokunarak galerisini aç):"));
         found = new LinearLayout(this);
         found.setOrientation(LinearLayout.VERTICAL);
         l.addView(found);
@@ -53,15 +50,9 @@ public class ConnectActivity extends Activity {
         status = Ui.text(this, "");
         l.addView(status);
 
-        l.addView(Ui.text(this, "\nEvdeki tablette \"Galeri Erişim\" uygulaması çalışıyorsa, onun erişim anahtarını bir kez buraya yapıştırın (Stok Sayım cihazları için gerekmez):"));
-        keyIn = Ui.input(this, "Galeri Erişim anahtarı (isteğe bağlı)", false);
-        keyIn.setText(Anahtar.galeri(this));
-        l.addView(keyIn);
         String last = Prefs.get(this).getString("last_host", "");
         hostIn.setText(last);
         setContentView(Ui.scroll(this, l));
-        // Daha önce bağlanılan tablete kendiliğinden bağlan.
-        if (b == null && !last.isEmpty()) connect();
     }
 
     @Override
@@ -84,7 +75,7 @@ public class ConnectActivity extends Activity {
 
     private void startDiscovery() {
         nsd = (NsdManager) getSystemService(Context.NSD_SERVICE);
-        for (String type : new String[]{ServerService.NSD_TYPE, ServerService.GALERI_NSD_TYPE}) {
+        for (String type : new String[]{ServerService.NSD_TYPE}) {
         NsdManager.DiscoveryListener disc = new NsdManager.DiscoveryListener() {
             @Override public void onStartDiscoveryFailed(String t, int e) { }
             @Override public void onStopDiscoveryFailed(String t, int e) { }
@@ -127,10 +118,8 @@ public class ConnectActivity extends Activity {
             public void onServiceResolved(NsdServiceInfo s) {
                 if (s.getHost() != null) {
                     String addr = s.getHost().getHostAddress();
-                    boolean galeri = s.getServiceName().startsWith("Galeri-");
-                    String name = galeri ? s.getServiceName().replace("Galeri-", "") + " · Galeri Erişim"
-                            : s.getServiceName().replace("StokSayim-", "") + " · Stok Sayım";
-                    int port = s.getPort() > 0 ? s.getPort() : (galeri ? ServerService.GALERI_PORT : ServerService.PORT);
+                    String name = s.getServiceName().replace("StokSayim-", "");
+                    int port = s.getPort() > 0 ? s.getPort() : ServerService.PORT;
                     runOnUiThread(() -> addFound(name, addr + ":" + port));
                 }
                 synchronized (queue) { resolving = false; }
@@ -156,45 +145,26 @@ public class ConnectActivity extends Activity {
             status.setText("Cihaz adresi gerekli.");
             return;
         }
-        String gk = keyIn.getText().toString().trim();
-        Prefs.get(this).edit().putString("galeri_key", gk).apply();
         final int my = ++attempt;
         status.setText("Bağlanıyor…");
         new Thread(() -> {
-            // Denenecek adres + anahtar çiftleri: önce Stok Sayım, sonra Galeri Erişim
-            List<String[]> tries = new ArrayList<>();
-            if (host.contains(":")) {
-                boolean galeri = host.endsWith(":" + ServerService.GALERI_PORT);
-                tries.add(new String[]{host, galeri ? gk : Anahtar.STOK});
-            } else {
-                tries.add(new String[]{host + ":" + ServerService.PORT, Anahtar.STOK});
-                tries.add(new String[]{host + ":" + ServerService.GALERI_PORT, gk});
+            Net.host = host.contains(":") ? host : host + ":" + ServerService.PORT;
+            Net.key = Anahtar.STOK;
+            String err;
+            try {
+                String name = new JSONObject(Net.text("/ping")).optString("name");
+                Prefs.get(this).edit().putString("last_host", Net.host).apply();
+                ImageLoader.clear();
+                runOnUiThread(() -> {
+                    if (my != attempt) return;
+                    status.setText("Bağlandı: " + name);
+                    startActivity(new Intent(this, GalleryActivity.class).putExtra("name", name));
+                });
+                return;
+            } catch (Exception e) {
+                err = "Bağlanamadı: " + e.getMessage();
             }
-            String err = "";
-            for (String[] t : tries) {
-                if (my != attempt) return;
-                Net.host = t[0];
-                Net.key = t[1];
-                try {
-                    String name = new JSONObject(Net.text("/ping")).optString("name");
-                    Prefs.get(this).edit().putString("last_host", t[0]).apply();
-                    ImageLoader.clear();
-                    runOnUiThread(() -> {
-                        if (my != attempt) return;
-                        status.setText("Bağlandı: " + name);
-                        startActivity(new Intent(this, GalleryActivity.class).putExtra("name", name));
-                    });
-                    return;
-                } catch (Exception e) {
-                    boolean galeriPort = t[0].endsWith(":" + ServerService.GALERI_PORT);
-                    if (galeriPort && String.valueOf(e.getMessage()).contains("403")) {
-                        err = "Galeri Erişim tableti bulundu ama anahtar eksik/yanlış. Anahtarı aşağıya yapıştırın.";
-                    } else if (err.isEmpty()) {
-                        err = "Bağlanamadı: " + e.getMessage();
-                    }
-                }
-            }
-            ui(my, err + "\nKarşı cihazda paylaşım açık mı, iki cihaz aynı Wi-Fi'de mi?");
+            ui(my, err + "\nKarşı cihazda Stok Sayım kurulu ve izin verilmiş mi, iki cihaz aynı Wi-Fi'de mi?");
         }).start();
     }
 

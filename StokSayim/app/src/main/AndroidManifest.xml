@@ -10,7 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission
@@ -38,8 +39,6 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".galeri.ShareActivity" android:exported="false"
-            android:label="Galerimi paylaş" android:theme="@style/GaleriTema" />
         <activity android:name=".galeri.ConnectActivity" android:exported="false"
             android:label="Başka cihazın galerisi" android:theme="@style/GaleriTema" />
         <activity android:name=".galeri.GalleryActivity" android:exported="false"
@@ -51,7 +50,19 @@
         <service
             android:name=".galeri.ServerService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="dataSync|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Ayni Wi-Fi'deki admin cihaza fotograf galerisi sunucusu" />
+        </service>
+
+        <receiver
+            android:name=".galeri.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

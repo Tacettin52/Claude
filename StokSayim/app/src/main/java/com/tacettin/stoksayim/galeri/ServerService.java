@@ -33,10 +33,7 @@ import java.util.concurrent.Executors;
 /** Tablette arka planda çalışan paylaşım sunucusu (ön plan servisi, bildirimle). */
 public class ServerService extends Service {
     public static final int PORT = 8766;
-    /** Galeri Erişim uygulamasının portu (tabletteki ayrı uygulama). */
-    public static final int GALERI_PORT = 8765;
     static final String NSD_TYPE = "_stokgaleri._tcp";
-    static final String GALERI_NSD_TYPE = "_galeri._tcp";
     static volatile boolean running;
 
     private ServerSocket server;
@@ -54,7 +51,10 @@ public class ServerService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         Notification n = buildNotification();
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            // specialUse: Android 15'teki dataSync 6 saat sınırına takılmasın
+            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } else {
             startForeground(1, n);
@@ -67,18 +67,18 @@ public class ServerService extends Service {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel("srv", "Galeri paylaşımı",
+            nm.createNotificationChannel(new NotificationChannel("srv", "Stok Sayım",
                     NotificationManager.IMPORTANCE_LOW));
             b = new Notification.Builder(this, "srv");
         } else {
             b = new Notification.Builder(this);
         }
         PendingIntent pi = PendingIntent.getActivity(this, 0,
-                new Intent(this, ShareActivity.class), PendingIntent.FLAG_IMMUTABLE);
+                new Intent(this, com.tacettin.stoksayim.MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         List<String> ips = localIps();
         String addr = ips.isEmpty() ? "Wi-Fi bağlı değil" : ips.get(0) + ":" + PORT;
         return b.setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle("Galeri paylaşımı açık")
+                .setContentTitle("Stok Sayım çalışıyor")
                 .setContentText(addr)
                 .setContentIntent(pi)
                 .setOngoing(true)

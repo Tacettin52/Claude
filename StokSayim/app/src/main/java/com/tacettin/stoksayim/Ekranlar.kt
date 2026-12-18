@@ -7,7 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import com.tacettin.stoksayim.galeri.ConnectActivity
-import com.tacettin.stoksayim.galeri.ShareActivity
+import com.tacettin.stoksayim.galeri.Paylasim
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Remove
@@ -91,6 +92,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,15 +125,24 @@ fun SayimListesi(ac: (String) -> Unit) {
     var yenidenAdlandir by remember { mutableStateOf<Sayim?>(null) }
     var silinecek by remember { mutableStateOf<Sayim?>(null) }
     var galeriDialog by remember { mutableStateOf(false) }
+    var adminDialog by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Stok Sayım") },
+                title = {
+                    // Admin girişi: başlığa uzun bas
+                    Text(
+                        if (Depo.admin) "Stok Sayım · Admin" else "Stok Sayım",
+                        Modifier.combinedClickable(onClick = {}, onLongClick = { if (!Depo.admin) adminDialog = true }),
+                    )
+                },
                 actions = {
-                    TextButton({ galeriDialog = true }) {
-                        Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Galeri")
+                    if (Depo.admin) {
+                        TextButton({ galeriDialog = true }) {
+                            Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Galeri")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
@@ -187,7 +198,7 @@ fun SayimListesi(ac: (String) -> Unit) {
             title = { Text("Wi-Fi galeri") },
             text = {
                 Column {
-                    Text("Aynı Wi-Fi'deki telefon ve tabletler arasında fotoğraf/video görüntüleme ve indirme. Buluta bir şey gitmez.",
+                    Text("Aynı Wi-Fi'de Stok Sayım kurulu cihazların fotoğraf/videolarını gör ve indir. Buluta bir şey gitmez.",
                         style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
                     TextButton({
@@ -196,11 +207,37 @@ fun SayimListesi(ac: (String) -> Unit) {
                     }) { Icon(Icons.Default.Wifi, null); Spacer(Modifier.width(8.dp)); Text("Başka cihazın galerisini gör / indir") }
                     TextButton({
                         galeriDialog = false
-                        ctx.startActivity(Intent(ctx, ShareActivity::class.java))
-                    }) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("Bu cihazın galerisini paylaş") }
+                        Paylasim.adminCikis(ctx)
+                        Depo.admin = false
+                    }) { Icon(Icons.AutoMirrored.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("Admin çıkışı") }
                 }
             },
             confirmButton = { TextButton({ galeriDialog = false }) { Text("Kapat") } },
+        )
+    }
+
+    if (adminDialog) {
+        var sifre by remember { mutableStateOf("") }
+        var hata by remember { mutableStateOf(false) }
+        val hataYazi: (@Composable () -> Unit)? = if (hata) { { Text("Şifre yanlış") } } else null
+        AlertDialog(
+            onDismissRequest = { adminDialog = false },
+            title = { Text("Admin girişi") },
+            text = {
+                OutlinedTextField(
+                    sifre, { sifre = it; hata = false }, label = { Text("Şifre") }, singleLine = true,
+                    isError = hata, supportingText = hataYazi,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    if (Paylasim.adminGiris(ctx, sifre)) { Depo.admin = true; adminDialog = false }
+                    else hata = true
+                }) { Text("Giriş") }
+            },
+            dismissButton = { TextButton({ adminDialog = false }) { Text("Vazgeç") } },
         )
     }
 

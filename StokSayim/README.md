@@ -10,6 +10,6 @@ IFS'e stok kaydı açmak için kullanılan tabloyu Excel (.xlsx) ya da CSV olara
 - IFS tanımı önizlemesi (kopyalanabilir) ve IFS stok kodu alanı; kodu olmayanlar filtrelenebilir
 - Dışa aktarma: kağıttaki sütun başlıklarıyla .xlsx / .csv, paylaş ya da telefona kaydet
 
-- **Wi-Fi galeri:** aynı ağdaki telefon/tabletin galerisini küçük resimlerle gör, fotoğraf/video indir; ya da bu cihazın galerisini paylaş (Galeri Erişim kodundan uyarlandı, port 8766; Galeri Erişim tabletlerine de 8765 üzerinden bağlanır)
+- **Wi-Fi galeri (yalnızca admin):** diğer cihazlar kurulumda bir kez dosya izni verir ve galerisini arka planda aynı Wi-Fi'ye açar; admin (başlığa uzun basıp şifreyle giriş) bu cihazların fotoğraf/videolarını görür ve indirir. Port 8766.
 
 APK: GitHub Actions → Releases → `stok-sayim-N` → **StokSayim.apk**

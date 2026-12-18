@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import com.tacettin.stoksayim.galeri.Paylasim
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -17,9 +19,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
 class MainActivity : ComponentActivity() {
+    private val izinIste = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        Paylasim.baslat(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Depo.yukle(this)
+        Depo.admin = Paylasim.admin(this)
+        // Admin olmayan cihazlar: kurulumda bir kez dosya izni, sonra galeri arka planda paylaşılır.
+        if (!Depo.admin) {
+            if (Paylasim.izinVar(this)) Paylasim.baslat(this)
+            else izinIste.launch(Paylasim.izinler())
+        }
         enableEdgeToEdge()
         setContent { Tema { Uygulama() } }
     }

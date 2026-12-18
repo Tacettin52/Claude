@@ -144,6 +144,7 @@ object Depo {
     private var dosya: File? = null
     val sayimlar = mutableStateListOf<Sayim>()
     var sonLokasyon by mutableStateOf("KARTEPE")
+    var admin by mutableStateOf(false)
 
     fun yukle(ctx: Context) {
         if (dosya != null) return
