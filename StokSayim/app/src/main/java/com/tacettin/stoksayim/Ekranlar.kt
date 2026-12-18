@@ -5,6 +5,9 @@ package com.tacettin.stoksayim
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import com.tacettin.stoksayim.galeri.ConnectActivity
+import com.tacettin.stoksayim.galeri.ShareActivity
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,6 +45,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -117,11 +122,18 @@ fun SayimListesi(ac: (String) -> Unit) {
     var secenek by remember { mutableStateOf<Sayim?>(null) }
     var yenidenAdlandir by remember { mutableStateOf<Sayim?>(null) }
     var silinecek by remember { mutableStateOf<Sayim?>(null) }
+    var galeriDialog by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Stok Sayım") },
+                actions = {
+                    TextButton({ galeriDialog = true }) {
+                        Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Galeri")
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
             )
         },
@@ -167,6 +179,29 @@ fun SayimListesi(ac: (String) -> Unit) {
                 }
             }
         }
+    }
+
+    if (galeriDialog) {
+        AlertDialog(
+            onDismissRequest = { galeriDialog = false },
+            title = { Text("Wi-Fi galeri") },
+            text = {
+                Column {
+                    Text("Aynı Wi-Fi'deki telefon ve tabletler arasında fotoğraf/video görüntüleme ve indirme. Buluta bir şey gitmez.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    TextButton({
+                        galeriDialog = false
+                        ctx.startActivity(Intent(ctx, ConnectActivity::class.java))
+                    }) { Icon(Icons.Default.Wifi, null); Spacer(Modifier.width(8.dp)); Text("Başka cihazın galerisini gör / indir") }
+                    TextButton({
+                        galeriDialog = false
+                        ctx.startActivity(Intent(ctx, ShareActivity::class.java))
+                    }) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("Bu cihazın galerisini paylaş") }
+                }
+            },
+            confirmButton = { TextButton({ galeriDialog = false }) { Text("Kapat") } },
+        )
     }
 
     if (yeniDialog) {

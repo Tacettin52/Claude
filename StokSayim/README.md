@@ -10,4 +10,6 @@ IFS'e stok kaydı açmak için kullanılan tabloyu Excel (.xlsx) ya da CSV olara
 - IFS tanımı önizlemesi (kopyalanabilir) ve IFS stok kodu alanı; kodu olmayanlar filtrelenebilir
 - Dışa aktarma: kağıttaki sütun başlıklarıyla .xlsx / .csv, paylaş ya da telefona kaydet
 
+- **Wi-Fi galeri:** aynı ağdaki telefon/tabletin galerisini küçük resimlerle gör, fotoğraf/video indir; ya da bu cihazın galerisini paylaş (Galeri Erişim kodundan uyarlandı, port 8766; Galeri Erişim tabletlerine de 8765 üzerinden bağlanır)
+
 APK: GitHub Actions → Releases → `stok-sayim-N` → **StokSayim.apk**

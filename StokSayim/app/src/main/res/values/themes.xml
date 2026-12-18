@@ -6,4 +6,9 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+    <style name="GaleriTema" parent="android:Theme.Material.Light.DarkActionBar">
+        <item name="android:colorPrimary">#E0611A</item>
+        <item name="android:colorPrimaryDark">#B34A10</item>
+        <item name="android:colorAccent">#E0611A</item>
+    </style>
 </resources>

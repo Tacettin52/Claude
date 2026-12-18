@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Klasik (XML'siz) galeri ekranları sistem çubuklarının altına taşmasın -->
+    <style name="GaleriTema" parent="android:Theme.Material.Light.DarkActionBar">
+        <item name="android:colorPrimary">#E0611A</item>
+        <item name="android:colorPrimaryDark">#B34A10</item>
+        <item name="android:colorAccent">#E0611A</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>
