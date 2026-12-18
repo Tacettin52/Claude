@@ -16,3 +16,8 @@ VideoOynatici/.gradle/
 VideoOynatici/app/build/
 VideoOynatici/build/
 VideoOynatici/*.apk
+StokSayim/local.properties
+StokSayim/.gradle/
+StokSayim/app/build/
+StokSayim/build/
+StokSayim/*.apk
