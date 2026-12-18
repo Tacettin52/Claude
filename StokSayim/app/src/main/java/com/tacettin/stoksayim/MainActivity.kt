@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.Color
 
 class MainActivity : ComponentActivity() {
     private val izinIste = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        Paylasim.baslat(this)
+        Paylasim.ac(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
         Depo.admin = Paylasim.admin(this)
         // Admin olmayan cihazlar: kurulumda bir kez dosya izni, sonra galeri arka planda paylaşılır.
         if (!Depo.admin) {
-            if (Paylasim.izinVar(this)) Paylasim.baslat(this)
+            if (Paylasim.izinVar(this)) Paylasim.ac(this)
             else izinIste.launch(Paylasim.izinler())
         }
         enableEdgeToEdge()

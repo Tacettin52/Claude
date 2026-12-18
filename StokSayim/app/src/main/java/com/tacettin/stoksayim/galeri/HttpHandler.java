@@ -75,6 +75,14 @@ final class HttpHandler {
                         sendJson(out, o.toString());
                         break;
                     }
+                    case "/stop": {
+                        // Admin bu cihazın paylaşımını uzaktan kapatıyor
+                        sendJson(out, "{\"ok\":true}");
+                        out.flush();
+                        new android.os.Handler(android.os.Looper.getMainLooper())
+                                .postDelayed(() -> Paylasim.uzaktanDurdur(ctx), 300);
+                        break;
+                    }
                     case "/albums":
                         sendJson(out, Media.albums(ctx).toString());
                         break;

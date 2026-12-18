@@ -52,9 +52,22 @@ public final class Paylasim {
         return c.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** Admin değilse ve izin verilmişse paylaşım servisini başlatır. */
+    /** Uygulama açılınca: admin uzaktan kapattıysa bile paylaşımı yeniden açar. */
+    public static void ac(Context c) {
+        Prefs.get(c).edit().putBoolean("durduruldu", false).apply();
+        baslat(c);
+    }
+
+    /** Admin uzaktan kapattı: uygulama bir sonraki açılışına kadar paylaşım yok (yeniden başlatmada da). */
+    static void uzaktanDurdur(Context c) {
+        Prefs.get(c).edit().putBoolean("durduruldu", true).apply();
+        c.stopService(new Intent(c, ServerService.class));
+    }
+
+    /** Admin değilse, izin verilmişse ve uzaktan kapatılmadıysa paylaşım servisini başlatır. */
     public static void baslat(Context c) {
         if (admin(c) || !izinVar(c) || ServerService.running) return;
+        if (Prefs.get(c).getBoolean("durduruldu", false)) return;
         try {
             Intent i = new Intent(c, ServerService.class);
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);

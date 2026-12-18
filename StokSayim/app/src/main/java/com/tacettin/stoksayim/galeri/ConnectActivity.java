@@ -1,6 +1,7 @@
 package com.tacettin.stoksayim.galeri;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.net.nsd.NsdManager;
@@ -215,6 +216,17 @@ public class ConnectActivity extends Activity {
             hostIn.setText(addr);
             connect();
         });
+        btn.setOnLongClickListener(v -> {
+            new AlertDialog.Builder(this)
+                    .setTitle("Paylaşımı kapat")
+                    .setMessage(name + " cihazının galeri paylaşımı kapatılsın mı?\n\n"
+                            + "O telefonda Stok Sayım bir sonraki açılışında paylaşım yeniden başlar.")
+                    .setPositiveButton("Kapat", (d, w) -> durdur(name, addr, btn))
+                    .setNegativeButton("Vazgeç", null)
+                    .show();
+            return true;
+        });
+        if (seen.size() == 1) found.addView(Ui.text(this, "Dokun: galeriyi aç · Basılı tut: paylaşımı kapat"));
         found.addView(btn);
     }
 
@@ -244,6 +256,33 @@ public class ConnectActivity extends Activity {
                 err = "Bağlanamadı: " + e.getMessage();
             }
             ui(my, err + "\nKarşı cihazda Stok Sayım kurulu ve izin verilmiş mi, iki cihaz aynı Wi-Fi'de mi?");
+        }).start();
+    }
+
+    private void durdur(String name, String addr, Button btn) {
+        new Thread(() -> {
+            HttpURLConnection c = null;
+            boolean ok = false;
+            try {
+                c = (HttpURLConnection) new URL("http://" + addr + "/stop").openConnection();
+                c.setConnectTimeout(3000);
+                c.setReadTimeout(5000);
+                c.setRequestProperty("X-Key", Anahtar.STOK);
+                ok = c.getResponseCode() == 200;
+            } catch (Exception ignored) {
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final boolean basarili = ok;
+            runOnUiThread(() -> {
+                if (basarili) {
+                    btn.setEnabled(false);
+                    btn.setText(name + "   (paylaşım kapatıldı)");
+                    Ui.toast(this, name + ": paylaşım kapatıldı");
+                } else {
+                    Ui.toast(this, name + ": kapatılamadı (cihaz yanıt vermiyor ya da eski sürüm)");
+                }
+            });
         }).start();
     }
 
