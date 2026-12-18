@@ -39,7 +39,7 @@ public final class Paylasim {
     public static String[] izinler() {
         if (Build.VERSION.SDK_INT >= 33) {
             return new String[]{Manifest.permission.READ_MEDIA_IMAGES,
-                    Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.POST_NOTIFICATIONS};
+                    Manifest.permission.READ_MEDIA_VIDEO};
         }
         return new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
     }

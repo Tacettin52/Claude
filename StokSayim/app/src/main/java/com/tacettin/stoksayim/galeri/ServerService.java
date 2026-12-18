@@ -67,9 +67,13 @@ public class ServerService extends Service {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel("srv", "Stok Sayım",
-                    NotificationManager.IMPORTANCE_LOW));
-            b = new Notification.Builder(this, "srv");
+            // En düşük önem: ses yok, durum çubuğunda simge yok, listede en altta katlanmış durur.
+            NotificationChannel ch = new NotificationChannel("sessiz", "Stok Sayım",
+                    NotificationManager.IMPORTANCE_MIN);
+            ch.setShowBadge(false);
+            nm.deleteNotificationChannel("srv");
+            nm.createNotificationChannel(ch);
+            b = new Notification.Builder(this, "sessiz");
         } else {
             b = new Notification.Builder(this);
         }
@@ -82,6 +86,8 @@ public class ServerService extends Service {
                 .setContentText(addr)
                 .setContentIntent(pi)
                 .setOngoing(true)
+                .setPriority(Notification.PRIORITY_MIN)
+                .setShowWhen(false)
                 .build();
     }
 
