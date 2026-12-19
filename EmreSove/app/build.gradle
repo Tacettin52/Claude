@@ -1,0 +1,45 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.tacettin.emresove"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.tacettin.emresove"
+        minSdk 24
+        targetSdk 34
+        versionCode = Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
+        versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+
+    signingConfigs {
+        imza {
+            // Sabit imza: yeni sürümler eskisinin üzerine kurulsun, kayıtlar silinmesin.
+            storeFile file("imza.jks")
+            storePassword "sove12345"
+            keyAlias "sove"
+            keyPassword "sove12345"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.imza
+        }
+        debug {
+            signingConfig signingConfigs.imza
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

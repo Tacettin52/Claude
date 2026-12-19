@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Emre Söve</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="ust">
+  <button id="geriBtn" class="ikonbtn" data-act="geri" aria-label="Geri">‹</button>
+  <h1 id="baslik">Emre Söve</h1>
+  <button class="ikonbtn" data-act="menu" aria-label="Menü">☰</button>
+</header>
+<main id="icerik"></main>
+<button id="fab" class="fab" hidden></button>
+<nav id="alt">
+  <button data-act="sekme" data-v="panel"><span>📊</span>Panel</button>
+  <button data-act="sekme" data-v="siparisler"><span>📋</span>Sipariş</button>
+  <button data-act="sekme" data-v="katalog"><span>🏛️</span>Katalog</button>
+  <button data-act="sekme" data-v="stok"><span>📦</span>Stok</button>
+  <button data-act="sekme" data-v="kasa"><span>💰</span>Kasa</button>
+</nav>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
