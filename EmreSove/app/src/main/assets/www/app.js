@@ -51,9 +51,9 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('g
 let db;
 function bosDb() {
   return {
-    surum: 1,
+    surum: 2,
     ayar: { firma: 'Emre Söve', tel: '', adres: '', vergi: '', iban: '', kdv: 20, teklifNotu: 'Teklifimiz 15 gün geçerlidir. Montaj hariçtir. Siparişte %30 kapora alınır.', sonYedek: null, kurulum: false },
-    urunler: [], malzemeler: [], hareketler: [], musteriler: [], siparisler: [], kasa: [], butce: {}, sayac: { siparis: 0 }
+    urunler: [], hareketler: [], musteriler: [], siparisler: [], kasa: [], butce: {}, sayac: { siparis: 0 }
   };
 }
 function yukle() {
@@ -62,7 +62,28 @@ function yukle() {
     const b = bosDb();
     db = t ? Object.assign(b, JSON.parse(t)) : b;
     db.ayar = Object.assign(bosDb().ayar, db.ayar || {});
+    goc(db);
   } catch (e) { db = bosDb(); setTimeout(() => uyariKutusu('Kayıtlı veriler okunamadı: ' + e.message), 300); }
+}
+/* Eski sürüm (ham madde / reçete) verisini ürün stoğuna çevirir */
+function goc(d) {
+  if (d.malzemeler) {
+    const mz = {}; d.malzemeler.forEach(m => mz[m.id] = m);
+    d.urunler.forEach(u => {
+      if (u.maliyet == null) u.maliyet = r2((u.recete || []).reduce((t, r) => t + (mz[r.malzemeId] ? num(r.miktar) * num(mz[r.malzemeId].birimMaliyet) : 0), 0) + num(u.iscilik));
+    });
+    delete d.malzemeler;
+    d.hareketler = (d.hareketler || []).filter(h => h.urunId);
+    d.siparisler.forEach(s => { s.stokDusuldu = false; });
+  }
+  d.urunler.forEach(u => {
+    delete u.recete; delete u.iscilik;
+    if (u.stok == null) u.stok = 0;
+    if (u.kritik == null) u.kritik = 0;
+    if (u.maliyet == null) u.maliyet = 0;
+  });
+  d.surum = 2;
+  return d;
 }
 function kaydet() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
@@ -70,7 +91,6 @@ function kaydet() {
 }
 const musteri = id => byId(db.musteriler, id);
 const urun = id => byId(db.urunler, id);
-const malzeme = id => byId(db.malzemeler, id);
 const siparis = id => byId(db.siparisler, id);
 
 /* ---------- hesaplar ---------- */
@@ -83,26 +103,27 @@ function sipHesap(s) {
   const odenen = db.kasa.filter(k => k.siparisId === s.id && k.tip === 'gelir').reduce((t, k) => t + num(k.tutar), 0);
   return { ara, isk, matrah, kdv, top, odenen, kalan: top - odenen };
 }
-function urunMaliyet(u) {
-  if (!u) return 0;
-  return (u.recete || []).reduce((t, r) => { const m = malzeme(r.malzemeId); return t + (m ? num(r.miktar) * num(m.birimMaliyet) : 0); }, 0) + num(u.iscilik);
-}
+function urunMaliyet(u) { return u ? num(u.maliyet) : 0; }
 function sipMaliyet(s) { return s.kalemler.reduce((t, k) => t + num(k.miktar) * urunMaliyet(urun(k.urunId)), 0); }
+/* siparişteki katalog ürünlerinin toplam miktarı: { urunId: miktar } */
 function sipIhtiyac(s) {
   const m = {};
-  s.kalemler.forEach(k => {
-    const u = urun(k.urunId); if (!u) return;
-    (u.recete || []).forEach(r => { m[r.malzemeId] = (m[r.malzemeId] || 0) + num(r.miktar) * num(k.miktar); });
-  });
+  s.kalemler.forEach(k => { if (urun(k.urunId)) m[k.urunId] = (m[k.urunId] || 0) + num(k.miktar); });
   return m;
 }
+/* açık (onaylı/üretimde/hazır) ve henüz stoktan düşülmemiş siparişlere ayrılan miktar */
+function ayrilan(urunId, haric) {
+  return db.siparisler.filter(s => ACIK_DURUM.includes(s.durum) && !s.stokDusuldu && s.id !== haric)
+    .reduce((t, s) => t + s.kalemler.filter(k => k.urunId === urunId).reduce((a, k) => a + num(k.miktar), 0), 0);
+}
+const serbest = (u, haric) => num(u.stok) - ayrilan(u.id, haric);
 function musteriBakiye(id) {
   const borc = db.siparisler.filter(s => s.musteriId === id && BORC_DURUM.includes(s.durum)).reduce((t, s) => t + sipHesap(s).top, 0);
   const odeme = db.kasa.filter(k => k.musteriId === id && k.tip === 'gelir').reduce((t, k) => t + num(k.tutar), 0);
   return { borc, odeme, bakiye: borc - odeme };
 }
 function toplamAlacak() { return db.musteriler.reduce((t, m) => t + Math.max(0, musteriBakiye(m.id).bakiye), 0); }
-function kritikler() { return db.malzemeler.filter(m => num(m.kritik) > 0 && num(m.miktar) <= num(m.kritik)); }
+function kritikler() { return db.urunler.filter(u => num(u.kritik) > 0 && num(u.stok) <= num(u.kritik)); }
 function ayKasa(ay) {
   const l = db.kasa.filter(k => ayAnahtar(k.tarih) === ay);
   const gelir = l.filter(k => k.tip === 'gelir').reduce((t, k) => t + num(k.tutar), 0);
@@ -123,11 +144,11 @@ function teslimYazi(s) {
 }
 
 /* ---------- stok hareketi ---------- */
-function hareketEkle(malzemeId, tip, miktar, aciklama, ek = {}) {
-  const m = malzeme(malzemeId); if (!m) return;
+function hareketEkle(urunId, tip, miktar, aciklama, ek = {}) {
+  const u = urun(urunId); if (!u) return;
   const fark = tip === 'giris' ? miktar : tip === 'cikis' ? -miktar : miktar; // sayim: miktar = fark
-  m.miktar = r2(num(m.miktar) + fark);
-  db.hareketler.push(Object.assign({ id: uid(), malzemeId, tarih: bugun(), tip, miktar: r2(miktar), aciklama, kalan: m.miktar }, ek));
+  u.stok = r2(num(u.stok) + fark);
+  db.hareketler.push(Object.assign({ id: uid(), urunId, tarih: bugun(), tip, miktar: r2(miktar), aciklama, kalan: u.stok }, ek));
 }
 
 /* ---------- arayüz durumu ---------- */
@@ -144,7 +165,7 @@ function geri() {
 }
 window.geriTusu = () => geri() ? '1' : '0';
 
-const ANA_SEKME = { panel: 'panel', siparisler: 'siparisler', siparis: 'siparisler', katalog: 'katalog', urun: 'katalog', stok: 'stok', malzeme: 'stok', ihtiyac: 'stok', hareketler: 'stok', kasa: 'kasa' };
+const ANA_SEKME = { panel: 'panel', siparisler: 'siparisler', siparis: 'siparisler', katalog: 'katalog', urun: 'katalog', stok: 'stok', ihtiyac: 'stok', hareketler: 'stok', kasa: 'kasa' };
 
 function render() {
   const v = VIEWS[ui.view] || VIEWS.panel;
@@ -255,7 +276,7 @@ VIEWS.panel = () => {
   const alacak = toplamAlacak();
   let h = '';
   const yedekGun = db.ayar.sonYedek ? -gunFark(db.ayar.sonYedek) : null;
-  if (db.siparisler.length + db.malzemeler.length > 0 && (yedekGun == null || yedekGun > 7))
+  if (db.siparisler.length + db.urunler.length > 0 && (yedekGun == null || yedekGun > 7))
     h += `<div class="uyari" data-act="git" data-v="ayarlar">💾 ${yedekGun == null ? 'Henüz hiç yedek almadınız.' : yedekGun + ' gündür yedek alınmadı.'} Telefon bozulursa veriler kaybolmasın diye <b>Ayarlar → Yedek al</b>.</div>`;
   if (geciken.length) h += `<div class="uyari kirmizi" data-act="git" data-v="takvim">⚠ ${geciken.length} siparişin teslim tarihi geçti!</div>`;
   butceAsimlari(bugun().slice(0, 7)).forEach(b => { h += `<div class="uyari">📉 <b>${esc(b.kat)}</b> bütçesi aşıldı: ${paraK(b.harcanan)} / ${paraK(b.limit)}</div>`; });
@@ -264,7 +285,7 @@ VIEWS.panel = () => {
     <button data-act="yeniSiparis"><span>📝</span>Sipariş</button>
     <button data-act="kasaYeni" data-tip="gelir"><span>💵</span>Tahsilat</button>
     <button data-act="kasaYeni" data-tip="gider"><span>🧾</span>Gider</button>
-    <button data-act="stokGirisSec"><span>📥</span>Stok giriş</button>
+    <button data-act="stokGirisSec"><span>📥</span>Üretim giriş</button>
   </div>`;
   h += `<div class="izgara">
     <div class="kpi tik" data-act="sipFiltreGit" data-d="Açık"><small>Süren sipariş</small><b>${acik.length}</b></div>
@@ -282,7 +303,7 @@ VIEWS.panel = () => {
     </div></div>`;
   const yak = acik.slice().sort((a, b) => (a.teslimTarihi || '9999').localeCompare(b.teslimTarihi || '9999')).slice(0, 5);
   h += `<div class="kart"><h3>Yaklaşan teslimatlar <small data-act="git" data-v="takvim">tümü ›</small></h3>${yak.length ? yak.map(sipSatir).join('') : '<div class="bos">Süren sipariş yok</div>'}</div>`;
-  if (kr.length) h += `<div class="kart"><h3>Azalan malzemeler <small data-act="stokKritikGit">stok ›</small></h3>${kr.map(malzemeSatir).join('')}</div>`;
+  if (kr.length) h += `<div class="kart"><h3>Azalan ürünler <small data-act="stokKritikGit">stok ›</small></h3>${kr.map(stokSatir).join('')}</div>`;
   return { title: db.ayar.firma || 'Emre Söve', html: h };
 };
 
@@ -342,17 +363,18 @@ VIEWS.siparis = id => {
   const odemeler = db.kasa.filter(k => k.siparisId === s.id && k.tip === 'gelir');
   x += `<div class="kart"><h3>Ödemeler <button class="btn kucuk yesil" data-act="odemeAl" data-id="${s.id}">+ Ödeme al</button></h3>
     ${odemeler.length ? odemeler.map(k => `<div class="satir tik" data-act="kasaDuzenle" data-id="${k.id}"><div class="orta"><b>${para(k.tutar)}</b><small>${tarih(k.tarih)} · ${esc(k.odemeTuru || '')} ${esc(k.aciklama || '')}</small></div></div>`).join('') : '<div class="solukY">Henüz ödeme alınmadı.</div>'}</div>`;
-  // malzeme ihtiyacı
+  // ürün stoğu
   const iht = sipIhtiyac(s); const ids = Object.keys(iht);
-  if (ids.length) {
-    x += `<div class="kart"><h3>Malzeme ihtiyacı ${s.stokDusuldu ? '<span class="etiket yesil">stoktan düşüldü</span>' : ''}</h3><table class="tablo"><tr><th>Malzeme</th><th class="s">Gerekli</th><th class="s">Stokta</th></tr>
-      ${ids.map(mid => { const mz = malzeme(mid); if (!mz) return ''; const yetmez = !s.stokDusuldu && num(mz.miktar) < iht[mid]; return `<tr><td>${esc(mz.ad)}</td><td class="s">${sayi(iht[mid])} ${esc(mz.birim)}</td><td class="s ${yetmez ? 'kirmiziY' : ''}">${sayi(mz.miktar)} ${yetmez ? '⚠' : ''}</td></tr>`; }).join('')}</table>
-      <div style="margin-top:10px">${s.stokDusuldu ? `<button class="btn kucuk gri" data-act="stokGeriAl" data-id="${s.id}">↩ Malzemeyi stoğa geri al</button>` : `<button class="btn kucuk" data-act="stokDus" data-id="${s.id}">📦 Malzemeyi stoktan düş</button>`}</div></div>`;
+  if (ids.length && (BORC_DURUM.includes(s.durum) || s.stokDusuldu)) {
+    x += `<div class="kart"><h3>Ürün stoğu ${s.stokDusuldu ? '<span class="etiket yesil">stoktan düşüldü</span>' : ''}</h3><table class="tablo"><tr><th>Ürün</th><th class="s">Sipariş</th><th class="s">Stokta</th></tr>
+      ${ids.map(uid_ => { const u = urun(uid_); const yetmez = !s.stokDusuldu && num(u.stok) < iht[uid_]; return `<tr><td>${esc(u.ad)}</td><td class="s">${sayi(iht[uid_])} ${esc(u.birim)}</td><td class="s ${yetmez ? 'kirmiziY' : ''}">${sayi(u.stok)} ${yetmez ? '⚠' : ''}</td></tr>`; }).join('')}</table>
+      <div class="solukY" style="font-size:13px;margin-top:6px">${s.stokDusuldu ? 'Bu siparişin ürünleri stoktan düşüldü.' : 'Sipariş "Teslim edildi" yapılınca ürünler stoktan otomatik düşülür.'}</div>
+      <div style="margin-top:10px">${s.stokDusuldu ? `<button class="btn kucuk gri" data-act="stokGeriAl" data-id="${s.id}">↩ Ürünleri stoğa geri al</button>` : `<button class="btn kucuk" data-act="stokDus" data-id="${s.id}">📦 Şimdi stoktan düş</button>`}</div></div>`;
   }
   const mal = sipMaliyet(s);
   if (mal > 0) x += `<div class="kart"><h3>Maliyet & kâr (tahmini)</h3>
     <div class="bilgi-satir"><span>Satış (KDV hariç)</span><span>${para(h.matrah)}</span></div>
-    <div class="bilgi-satir"><span>Malzeme + işçilik maliyeti</span><span>${para(mal)}</span></div>
+    <div class="bilgi-satir"><span>Ürün maliyeti</span><span>${para(mal)}</span></div>
     <div class="bilgi-satir"><span><b>Kâr</b></span><span class="${h.matrah - mal >= 0 ? 'yesilY' : 'kirmiziY'}"><b>${para(h.matrah - mal)}</b> (%${h.matrah ? sayi((h.matrah - mal) / h.matrah * 100, 0) : 0})</span></div></div>`;
   if (s.not) x += `<div class="kart"><h3>Not</h3><div style="white-space:pre-line">${esc(s.not)}</div></div>`;
   x += `<div class="btnlar" style="margin-bottom:10px">
@@ -370,7 +392,7 @@ function siparisFormu(id, kopya) {
   const s = eski ? JSON.parse(JSON.stringify(eski)) : (kopya || { durum: 'Onaylandı', tarih: bugun(), teslimTarihi: gunEkle(bugun(), 10), kalemler: [], iskonto: 0, kdvEkle: false, kdvOran: db.ayar.kdv, adres: '', not: '' });
   if (!s.kalemler.length) s.kalemler.push({ urunId: '', ad: '', birim: 'mt', miktar: 1, fiyat: 0 });
   const musOpts = [['', '— Müşteri seçin —'], ['__yeni', '+ Yeni müşteri'], ...db.musteriler.slice().sort((a, b) => a.ad.localeCompare(b.ad, 'tr')).map(m => [m.id, m.ad])];
-  const urunOpts = [['', '— Serbest kalem —'], ...db.urunler.map(u => [u.id, (u.kod ? u.kod + ' · ' : '') + u.ad])];
+  const urunOpts = [['', '— Katalog dışı kalem (montaj, nakliye...) —'], ...db.urunler.map(u => [u.id, `${u.kod ? u.kod + ' · ' : ''}${u.ad} (stok ${sayi(u.stok)} ${u.birim})`])];
   const govde = `
     <label class="alan">Müşteri<select id="f_mus">${sec(musOpts, s.musteriId)}</select></label>
     <div id="yeniMus" hidden><div class="yan"><label class="alan">Ad Soyad / Firma<input id="f_musAd"></label><label class="alan">Telefon<input id="f_musTel" type="tel"></label></div></div>
@@ -396,9 +418,18 @@ function siparisFormu(id, kopya) {
           <div><label>Birim</label><select data-k="birim">${sec(BIRIMLER, k.birim)}</select></div>
           <div><label>Birim fiyat ₺</label><input data-k="fiyat" inputmode="decimal" value="${giris(k.fiyat)}"></div></div>
           <input data-k="not" placeholder="Ölçü / açıklama (isteğe bağlı)" value="${esc(k.not || '')}" style="margin-top:6px">
+          <div class="stokBilgi" style="font-size:12.5px;margin-top:5px">${stokBilgi(k)}</div>
           <div style="text-align:right;font-weight:700;margin-top:6px">${para(num(k.miktar) * num(k.fiyat))}</div></div>`).join('');
         toplam();
       };
+      function stokBilgi(k) {
+        const u = urun(k.urunId); if (!u) return '';
+        const ayni = s.kalemler.filter(x => x.urunId === u.id).reduce((t, x) => t + num(x.miktar), 0);
+        const ayr = ayrilan(u.id, s.id); const sb = num(u.stok) - ayr;
+        const yeter = sb >= ayni;
+        return `<span class="${yeter ? 'yesilY' : 'kirmiziY'}">${yeter ? '✔' : '⚠'} Stokta ${sayi(u.stok)} ${esc(u.birim)}${ayr ? `, diğer siparişlere ayrılan ${sayi(ayr)}` : ''} → ${yeter ? 'yeterli' : `<b>${sayi(ayni - Math.max(0, sb))} ${esc(u.birim)} üretilmeli</b>`}</span>`;
+      }
+      const stokGuncelle = () => kutu.querySelectorAll('.kalem').forEach(el => { el.querySelector('.stokBilgi').innerHTML = stokBilgi(s.kalemler[+el.dataset.i]); });
       const toplam = () => {
         const g = { ...s, iskonto: num(deger('f_isk')), kdvEkle: isaretli('f_kdv'), kdvOran: num(deger('f_kdvOran')), id: '__' };
         const h = sipHesap(g);
@@ -414,7 +445,7 @@ function siparisFormu(id, kopya) {
           ciz(); return;
         }
         kal[k] = (k === 'miktar' || k === 'fiyat') ? num(el.value) : el.value;
-        if (k === 'miktar' || k === 'fiyat') { el.closest('.kalem').lastElementChild.textContent = para(num(kal.miktar) * num(kal.fiyat)); toplam(); }
+        if (k === 'miktar' || k === 'fiyat') { el.closest('.kalem').lastElementChild.textContent = para(num(kal.miktar) * num(kal.fiyat)); toplam(); if (k === 'miktar') stokGuncelle(); }
       });
       kutu.addEventListener('click', e => { const b = e.target.closest('[data-sil]'); if (b) { s.kalemler.splice(+b.dataset.sil, 1); ciz(); } });
       p.querySelector('#kalemEkle').onclick = () => { s.kalemler.push({ urunId: '', ad: '', birim: 'mt', miktar: 1, fiyat: 0 }); ciz(); };
@@ -428,6 +459,7 @@ function siparisFormu(id, kopya) {
     }
   });
   function kaydetFn() {
+    const eskiIht = eski ? JSON.stringify(sipIhtiyac(eski)) : '';
     let musteriId = deger('f_mus');
     if (musteriId === '__yeni') {
       const ad = deger('f_musAd'); if (!ad) { toast('Yeni müşterinin adını yazın'); return false; }
@@ -454,37 +486,40 @@ function siparisFormu(id, kopya) {
     kaydet();
     toast('✔ Sipariş kaydedildi');
     if (!eski) git('siparis', s.id); else render();
-    if (hedef.durum === 'Üretimde' && eskiDurum !== 'Üretimde' && !hedef.stokDusuldu && Object.keys(sipIhtiyac(hedef)).length) setTimeout(() => stokDusSor(hedef), 250);
+    if (eski && hedef.stokDusuldu && (JSON.stringify(sipIhtiyac(hedef)) !== eskiIht || !BORC_DURUM.includes(hedef.durum))) { stokGeriAl(hedef, true); if (BORC_DURUM.includes(hedef.durum)) stokDus(hedef, true); } // kalemler/durum değiştiyse stoğu eşitle
+    else if (hedef.durum === 'Teslim edildi' && !hedef.stokDusuldu) stokDus(hedef);
+    void eskiDurum;
   }
 }
 
 function durumDegistir(s, d) {
   if (s.durum === d) return;
   const uygula = () => {
-    const onceki = s.durum;
     s.durum = d;
     if (d === 'Teslim edildi') s.teslimEdildi = bugun();
     kaydet(); render(); toast('Durum: ' + d);
-    if (d === 'Üretimde' && !s.stokDusuldu && Object.keys(sipIhtiyac(s)).length) setTimeout(() => stokDusSor(s), 200);
-    if (d === 'İptal' && s.stokDusuldu) setTimeout(() => onay('Bu siparişin malzemesi stoktan düşülmüştü. Stoğa geri alınsın mı?', () => { stokGeriAl(s); }, 'Geri al', ''), 200);
-    if (d === 'Teslim edildi') { const h = sipHesap(s); if (h.kalan > 0.009) setTimeout(() => onay(`Teslim edildi. Müşterinin bu siparişten ${para(h.kalan)} borcu kaldı. Şimdi ödeme almak ister misiniz?`, () => { odemeFormu(s); }, 'Ödeme al', 'yesil'), 200); }
-    void onceki;
+    if (d === 'Teslim edildi' && !s.stokDusuldu) stokDus(s);
+    if ((d === 'İptal' || d === 'Teklif') && s.stokDusuldu) setTimeout(() => onay('Bu siparişin ürünleri stoktan düşülmüştü. Stoğa geri eklensin mi?', () => { stokGeriAl(s); }, 'Geri ekle', ''), 200);
+    if (d === 'Teslim edildi') { const h = sipHesap(s); if (h.kalan > 0.009) setTimeout(() => onay(`Teslim edildi, ürünler stoktan düşüldü. Müşterinin bu siparişten ${para(h.kalan)} borcu kaldı. Şimdi ödeme almak ister misiniz?`, () => { odemeFormu(s); }, 'Ödeme al', 'yesil'), 200); }
   };
   if (d === 'İptal') onay(`#${s.no} siparişi iptal edilsin mi?`, uygula, 'İptal et'); else uygula();
 }
 function stokDusSor(s) {
   const iht = sipIhtiyac(s);
-  const sat = Object.keys(iht).map(mid => { const m = malzeme(mid); return m ? `• ${m.ad}: ${sayi(iht[mid])} ${m.birim} (stok ${sayi(m.miktar)})${num(m.miktar) < iht[mid] ? ' ⚠ yetersiz' : ''}` : ''; }).join('\n');
-  onay(`#${s.no} üretime alındı. Reçeteye göre şu malzemeler stoktan düşülsün mü?\n\n${sat}`, () => stokDus(s), 'Stoktan düş', '');
+  const sat = Object.keys(iht).map(id => { const u = urun(id); return `• ${u.ad}: ${sayi(iht[id])} ${u.birim} (stok ${sayi(u.stok)})${num(u.stok) < iht[id] ? ' ⚠ yetersiz' : ''}`; }).join('\n');
+  onay(`#${s.no} siparişin ürünleri şimdi stoktan düşülsün mü?\n\n${sat}`, () => stokDus(s), 'Stoktan düş', '');
 }
-function stokDus(s) {
-  const iht = sipIhtiyac(s);
-  Object.keys(iht).forEach(mid => hareketEkle(mid, 'cikis', iht[mid], `Sipariş #${s.no} üretimi`, { siparisId: s.id }));
-  s.stokDusuldu = true; kaydet(); render(); toast('✔ Malzemeler stoktan düşüldü');
+function stokDus(s, sessiz) {
+  const iht = sipIhtiyac(s); const ids = Object.keys(iht);
+  if (!ids.length) return;
+  const eksik = ids.filter(id => num(urun(id).stok) < iht[id]);
+  ids.forEach(id => hareketEkle(id, 'cikis', iht[id], `Sipariş #${s.no} teslimatı`, { siparisId: s.id }));
+  s.stokDusuldu = true; kaydet(); render();
+  if (!sessiz) toast(eksik.length ? '⚠ Stoktan düşüldü; bazı ürünlerin stoğu eksiye indi' : '✔ Ürünler stoktan düşüldü');
 }
-function stokGeriAl(s) {
-  db.hareketler.filter(h => h.siparisId === s.id && h.tip === 'cikis' && !h.iade).forEach(h => { h.iade = true; hareketEkle(h.malzemeId, 'giris', h.miktar, `Sipariş #${s.no} iade/iptal`, { siparisId: s.id, iade: true }); });
-  s.stokDusuldu = false; kaydet(); render(); toast('↩ Malzemeler stoğa geri alındı');
+function stokGeriAl(s, sessiz) {
+  db.hareketler.filter(h => h.siparisId === s.id && h.tip === 'cikis' && !h.iade).forEach(h => { h.iade = true; hareketEkle(h.urunId, 'giris', h.miktar, `Sipariş #${s.no} iade/düzeltme`, { siparisId: s.id, iade: true }); });
+  s.stokDusuldu = false; kaydet(); render(); if (!sessiz) toast('↩ Ürünler stoğa geri eklendi');
 }
 
 function sipMetin(s) {
@@ -559,7 +594,7 @@ VIEWS.katalog = () => {
   if (katlar.length > 2) h += `<div class="cipler">${katlar.map(k => `<button class="cip ${f.kat === k ? 'aktif' : ''}" data-act="filtre" data-k="kat" data-d="${esc(k)}">${esc(k)}</button>`).join('')}</div>`;
   h += l.length ? `<div class="urunler">${l.map(u => `<div class="urun" data-act="git" data-v="urun" data-id="${u.id}">
       <div class="foto" ${u.foto ? `style="background-image:url(${u.foto})"` : ''}>${u.foto ? '' : KAT_IKON[u.kategori] || '📐'}</div>
-      <div class="bilgi"><b>${esc(u.ad)}</b><small>${esc(u.kod || u.kategori)}${u.olcu ? ' · ' + esc(u.olcu) : ''}</small><div class="fiyat">${para(u.fiyat)} / ${esc(u.birim)}</div></div></div>`).join('')}</div>`
+      <div class="bilgi"><b>${esc(u.ad)}</b><small>${esc(u.kod || u.kategori)}${u.olcu ? ' · ' + esc(u.olcu) : ''}</small><div class="fiyat">${para(u.fiyat)} / ${esc(u.birim)}</div><small class="${num(u.kritik) > 0 && num(u.stok) <= num(u.kritik) ? 'kirmiziY' : ''}">Stok: ${sayi(u.stok)} ${esc(u.birim)}</small></div></div>`).join('')}</div>`
     : '<div class="bos">Katalogda ürün yok.<br>Söve, denizlik, silme gibi ürünlerinizi ekleyin.</div>';
   return { title: 'Ürün kataloğu', html: h, fab: ['+ Ürün', () => urunFormu()] };
 };
@@ -567,7 +602,18 @@ VIEWS.urun = id => {
   const u = urun(id); if (!u) return null;
   const mal = urunMaliyet(u);
   const satis = db.siparisler.filter(s => BORC_DURUM.includes(s.durum)).reduce((t, s) => t + s.kalemler.filter(k => k.urunId === u.id).reduce((a, k) => a + num(k.miktar), 0), 0);
+  const ayr = ayrilan(u.id); const sb = num(u.stok) - ayr;
+  const kr = num(u.kritik) > 0 && num(u.stok) <= num(u.kritik);
+  const hr = db.hareketler.filter(x => x.urunId === id).slice().reverse();
+  const acikSip = db.siparisler.filter(s => ACIK_DURUM.includes(s.durum) && !s.stokDusuldu && s.kalemler.some(k => k.urunId === id));
   let h = u.foto ? `<img class="buyukfoto" src="${u.foto}">` : '';
+  h += `<div class="kart"><h3><span>Stok ${kr ? '<span class="etiket kirmizi">azaldı</span>' : ''}</span><small>${esc(u.ad)}</small></h3>
+    <div style="font-size:30px;font-weight:700;margin-bottom:6px" class="${num(u.stok) < 0 ? 'kirmiziY' : ''}">${sayi(u.stok)} <small style="font-size:16px">${esc(u.birim)}</small></div>
+    <div class="bilgi-satir"><span>Açık siparişlere ayrılan</span><span>${sayi(ayr)} ${esc(u.birim)}</span></div>
+    <div class="bilgi-satir"><span>Serbest (satılabilir)</span><span class="${sb < 0 ? 'kirmiziY' : 'yesilY'}"><b>${sayi(sb)} ${esc(u.birim)}</b>${sb < 0 ? ' — ' + sayi(-sb) + ' üretilmeli' : ''}</span></div>
+    <div class="bilgi-satir"><span>Kritik seviye</span><span>${num(u.kritik) ? sayi(u.kritik) + ' ' + esc(u.birim) : '—'}</span></div>
+    ${mal > 0 ? `<div class="bilgi-satir"><span>Stok değeri (maliyetle)</span><span>${para(Math.max(0, num(u.stok)) * mal)}</span></div>` : ''}
+    <div class="btnlar" style="margin-top:10px"><button class="btn yesil" data-act="stokHareket" data-id="${u.id}" data-tip="giris">+ Giriş</button><button class="btn kirmizi" data-act="stokHareket" data-id="${u.id}" data-tip="cikis">− Çıkış</button><button class="btn gri" data-act="stokSayim" data-id="${u.id}">🔢 Sayım</button></div></div>`;
   h += `<div class="kart"><h3>${esc(u.ad)} <span class="etiket gri">${esc(u.kategori)}</span></h3>
     <div class="bilgi-satir"><span>Kod</span><span>${esc(u.kod || '—')}</span></div>
     <div class="bilgi-satir"><span>Ölçü / profil</span><span>${esc(u.olcu || '—')}</span></div>
@@ -575,33 +621,31 @@ VIEWS.urun = id => {
     ${mal > 0 ? `<div class="bilgi-satir"><span>Maliyet</span><span>${para(mal)} / ${esc(u.birim)}</span></div><div class="bilgi-satir"><span>Birim kâr</span><span class="${num(u.fiyat) - mal >= 0 ? 'yesilY' : 'kirmiziY'}">${para(num(u.fiyat) - mal)} (%${num(u.fiyat) ? sayi((num(u.fiyat) - mal) / num(u.fiyat) * 100, 0) : 0})</span></div>` : ''}
     <div class="bilgi-satir"><span>Toplam satılan</span><span>${sayi(satis)} ${esc(u.birim)}</span></div>
     ${u.aciklama ? `<div style="margin-top:8px;white-space:pre-line">${esc(u.aciklama)}</div>` : ''}</div>`;
-  h += `<div class="kart"><h3>Reçete <small>1 ${esc(u.birim)} için malzeme</small></h3>${(u.recete || []).length ? `<table class="tablo"><tr><th>Malzeme</th><th class="s">Miktar</th><th class="s">Maliyet</th></tr>${u.recete.map(r => { const m = malzeme(r.malzemeId); return m ? `<tr><td>${esc(m.ad)}</td><td class="s">${sayi(r.miktar, 4)} ${esc(m.birim)}</td><td class="s">${para(num(r.miktar) * num(m.birimMaliyet))}</td></tr>` : ''; }).join('')}${num(u.iscilik) ? `<tr><td>İşçilik</td><td></td><td class="s">${para(u.iscilik)}</td></tr>` : ''}</table>` : '<div class="solukY">Reçete girilmemiş. Reçete girerseniz sipariş üretime alınınca malzemeler stoktan otomatik düşülür ve kâr hesaplanır.</div>'}</div>`;
+  if (acikSip.length) h += `<div class="kart"><h3>Bu ürünü bekleyen siparişler <small>${acikSip.length}</small></h3>${acikSip.map(sipSatir).join('')}</div>`;
+  h += `<div class="kart"><h3>Stok hareketleri <small>${hr.length}</small></h3>${hr.length ? hr.slice(0, 100).map(hareketSatir).join('') : '<div class="solukY">Hareket yok</div>'}</div>`;
   h += `<div class="btnlar"><button class="btn ikinci" data-act="urunPaylas" data-id="${u.id}">📤 Paylaş</button><button class="btn kirmizi" data-act="urunSil" data-id="${u.id}">🗑️ Sil</button></div>`;
   return { title: u.ad, html: h, fab: ['✏️ Düzenle', () => urunFormu(u.id)] };
 };
 function urunFormu(id) {
   const eski = id ? urun(id) : null;
-  const u = eski ? JSON.parse(JSON.stringify(eski)) : { ad: '', kod: '', kategori: 'Pencere Sövesi', birim: 'mt', fiyat: 0, olcu: '', aciklama: '', iscilik: 0, recete: [], foto: '' };
-  const malOpts = [['', '— malzeme seçin —'], ...db.malzemeler.map(m => [m.id, `${m.ad} (${m.birim})`])];
+  const u = eski ? JSON.parse(JSON.stringify(eski)) : { ad: '', kod: '', kategori: 'Pencere Sövesi', birim: 'mt', fiyat: 0, maliyet: 0, stok: 0, kritik: 0, olcu: '', aciklama: '', foto: '' };
   const govde = `
     <div id="fotoKutu" style="margin-bottom:12px"></div>
     <label class="alan">Ürün adı<input id="f_ad" value="${esc(u.ad)}" placeholder="ör. 15 cm Pencere Sövesi"></label>
     <div class="yan"><label class="alan">Kod<input id="f_kod" value="${esc(u.kod)}" placeholder="PS-15"></label><label class="alan">Kategori<select id="f_kat">${sec(KATEGORILER, u.kategori)}</select></label></div>
     <label class="alan">Ölçü / profil<input id="f_olcu" value="${esc(u.olcu)}" placeholder="ör. 15×4 cm, düz profil"></label>
     <div class="yan"><label class="alan">Satış fiyatı (₺)<input id="f_fiyat" inputmode="decimal" value="${giris(u.fiyat)}"></label><label class="alan">Birim<select id="f_birim">${sec(BIRIMLER, u.birim)}</select></label></div>
+    <div class="yan"><label class="alan">Birim maliyet (₺)<input id="f_maliyet" inputmode="decimal" value="${giris(u.maliyet || '')}" placeholder="isteğe bağlı"></label>
+    <label class="alan">Kritik stok seviyesi<input id="f_kritik" inputmode="decimal" value="${giris(u.kritik || '')}" placeholder="altına inince uyar"></label></div>
+    ${eski ? '<div class="solukY" style="font-size:13px;margin-bottom:10px">Stok miktarını değiştirmek için ürün sayfasındaki Giriş / Çıkış / Sayım düğmelerini kullanın.</div>' : `<label class="alan">Şu an stoktaki miktar<input id="f_stok" inputmode="decimal" placeholder="0"></label>`}
     <label class="alan">Açıklama<textarea id="f_ack">${esc(u.aciklama)}</textarea></label>
-    <div style="font-weight:700;margin:6px 0;color:var(--koyu)">Reçete (1 birim için kullanılan malzeme)</div>
-    ${db.malzemeler.length ? '' : '<div class="uyari">Önce Stok bölümünden malzeme (köpük, kum, çimento...) ekleyin.</div>'}
-    <div id="recete"></div>
-    <button class="btn ikinci tam" id="receteEkle" style="margin-bottom:12px">+ Malzeme ekle</button>
-    <label class="alan">İşçilik maliyeti (₺ / birim)<input id="f_isc" inputmode="decimal" value="${giris(u.iscilik || '')}"></label>
     <div id="malBilgi" class="uyari" style="background:var(--acik)"></div>`;
   modal(eski ? 'Ürünü düzenle' : 'Yeni ürün', govde, [{ label: 'Vazgeç', cls: 'gri' }, {
     label: 'Kaydet', fn: () => {
       const ad = deger('f_ad'); if (!ad) { toast('Ürün adı yazın'); return false; }
-      Object.assign(u, { ad, kod: deger('f_kod'), kategori: deger('f_kat'), olcu: deger('f_olcu'), fiyat: num(deger('f_fiyat')), birim: deger('f_birim'), aciklama: deger('f_ack'), iscilik: num(deger('f_isc')) });
-      u.recete = u.recete.filter(r => r.malzemeId && num(r.miktar) > 0);
-      if (eski) Object.assign(eski, u); else { u.id = uid(); db.urunler.push(u); }
+      Object.assign(u, { ad, kod: deger('f_kod'), kategori: deger('f_kat'), olcu: deger('f_olcu'), fiyat: num(deger('f_fiyat')), birim: deger('f_birim'), aciklama: deger('f_ack'), maliyet: num(deger('f_maliyet')), kritik: num(deger('f_kritik')) });
+      if (eski) Object.assign(eski, u);
+      else { u.id = uid(); u.stok = 0; db.urunler.push(u); const ilk = num(deger('f_stok')); if (ilk) hareketEkle(u.id, 'giris', ilk, 'Açılış stoğu'); }
       if (!kaydet()) return false;
       toast('✔ Ürün kaydedildi'); if (!eski) git('urun', u.id); else render();
     }
@@ -615,21 +659,14 @@ function urunFormu(id) {
         const fs = fk.querySelector('#fotoSil'); if (fs) fs.onclick = () => { u.foto = ''; fotoCiz(); };
       };
       fotoCiz();
-      const rk = p.querySelector('#recete');
       const bilgi = () => {
-        const g = { ...u, iscilik: num(deger('f_isc')) }; const mal = urunMaliyet(g); const f = num(deger('f_fiyat'));
-        p.querySelector('#malBilgi').innerHTML = `Birim maliyet: <b>${para(mal)}</b> · Birim kâr: <b class="${f - mal >= 0 ? 'yesilY' : 'kirmiziY'}">${para(f - mal)}</b>`;
+        const mal = num(deger('f_maliyet')); const f = num(deger('f_fiyat'));
+        const b = p.querySelector('#malBilgi');
+        b.hidden = !mal;
+        b.innerHTML = `Birim kâr: <b class="${f - mal >= 0 ? 'yesilY' : 'kirmiziY'}">${para(f - mal)}</b>${f ? ` (%${sayi((f - mal) / f * 100, 0)})` : ''}`;
       };
-      const ciz = () => {
-        rk.innerHTML = u.recete.map((r, i) => { const m = malzeme(r.malzemeId); return `<div class="kalem" data-i="${i}"><div class="ust"><select data-k="malzemeId">${sec(malOpts, r.malzemeId)}</select><button class="sil" data-sil="${i}">✕</button></div>
-          <div class="yan"><div><label>Miktar${m ? ' (' + esc(m.birim) + ')' : ''}</label><input data-k="miktar" inputmode="decimal" value="${giris(r.miktar)}"></div><div><label>Maliyet</label><input disabled value="${m ? para(num(r.miktar) * num(m.birimMaliyet)) : ''}"></div></div></div>`; }).join('');
-        bilgi();
-      };
-      rk.addEventListener('input', e => { const el = e.target; const i = +el.closest('.kalem').dataset.i; if (el.dataset.k === 'malzemeId') { u.recete[i].malzemeId = el.value; ciz(); } else { u.recete[i].miktar = num(el.value); const m = malzeme(u.recete[i].malzemeId); el.closest('.yan').querySelector('[disabled]').value = m ? para(num(el.value) * num(m.birimMaliyet)) : ''; bilgi(); } });
-      rk.addEventListener('click', e => { const b = e.target.closest('[data-sil]'); if (b) { u.recete.splice(+b.dataset.sil, 1); ciz(); } });
-      p.querySelector('#receteEkle').onclick = () => { u.recete.push({ malzemeId: '', miktar: 0 }); ciz(); };
-      ['f_fiyat', 'f_isc'].forEach(i => p.querySelector('#' + i).addEventListener('input', bilgi));
-      ciz();
+      ['f_fiyat', 'f_maliyet'].forEach(i => p.querySelector('#' + i).addEventListener('input', bilgi));
+      bilgi();
     }
   });
 }
@@ -652,125 +689,80 @@ function fotoKucult(file, max = 640) {
   });
 }
 
-/* ---------- STOK ---------- */
-function malzemeSatir(m) {
-  const kr = num(m.kritik) > 0 && num(m.miktar) <= num(m.kritik);
-  const oran = num(m.kritik) > 0 ? Math.min(1, num(m.miktar) / (num(m.kritik) * 3)) : 1;
-  return `<div class="satir"><div class="orta tik" data-act="git" data-v="malzeme" data-id="${m.id}"><b>${esc(m.ad)} ${kr ? '<span class="etiket kirmizi">azaldı</span>' : ''}</b>
-      <small>${num(m.birimMaliyet) ? para(m.birimMaliyet) + ' / ' + esc(m.birim) + ' · ' : ''}${num(m.kritik) ? 'kritik: ' + sayi(m.kritik) : ''}</small>
-      ${num(m.kritik) ? `<div class="cubuk"><i class="${kr ? 'tehlike' : oran < .5 ? 'uyari' : ''}" style="width:${Math.max(3, oran * 100)}%"></i></div>` : ''}</div>
-    <div class="sag" style="min-width:86px"><b style="font-size:17px" class="${num(m.miktar) < 0 ? 'kirmiziY' : ''}">${sayi(m.miktar)}</b> <small style="display:inline">${esc(m.birim)}</small>
-      <div style="display:flex;gap:4px;margin-top:4px;justify-content:flex-end"><button class="btn kucuk yesil" data-act="stokHareket" data-id="${m.id}" data-tip="giris">+</button><button class="btn kucuk kirmizi" data-act="stokHareket" data-id="${m.id}" data-tip="cikis">−</button></div></div></div>`;
+/* ---------- STOK (katalogdaki ürünlerin stoğu) ---------- */
+function stokSatir(u) {
+  const kr = num(u.kritik) > 0 && num(u.stok) <= num(u.kritik);
+  const ayr = ayrilan(u.id); const sb = num(u.stok) - ayr;
+  const oran = num(u.kritik) > 0 ? Math.min(1, Math.max(0, num(u.stok)) / (num(u.kritik) * 3)) : 1;
+  return `<div class="satir"><div class="orta tik" data-act="git" data-v="urun" data-id="${u.id}"><b>${esc(u.ad)} ${kr ? '<span class="etiket kirmizi">azaldı</span>' : ''}</b>
+      <small>${esc(u.kod || u.kategori)}${ayr ? ` · siparişe ayrılan ${sayi(ayr)} · <span class="${sb < 0 ? 'kirmiziY' : ''}">serbest ${sayi(sb)}</span>` : ''}${num(u.kritik) ? ' · kritik ' + sayi(u.kritik) : ''}</small>
+      ${num(u.kritik) ? `<div class="cubuk"><i class="${kr ? 'tehlike' : oran < .5 ? 'uyari' : ''}" style="width:${Math.max(3, oran * 100)}%"></i></div>` : ''}</div>
+    <div class="sag" style="min-width:86px"><b style="font-size:17px" class="${num(u.stok) < 0 ? 'kirmiziY' : ''}">${sayi(u.stok)}</b> <small style="display:inline">${esc(u.birim)}</small>
+      <div style="display:flex;gap:4px;margin-top:4px;justify-content:flex-end"><button class="btn kucuk yesil" data-act="stokHareket" data-id="${u.id}" data-tip="giris">+</button><button class="btn kucuk kirmizi" data-act="stokHareket" data-id="${u.id}" data-tip="cikis">−</button></div></div></div>`;
 }
 VIEWS.stok = () => {
   const f = ui.filt;
-  let l = db.malzemeler.slice();
+  const eksikler = db.urunler.filter(u => serbest(u) < 0);
+  let l = db.urunler.slice();
   if (f.stokFiltre === 'Kritik') l = kritikler();
+  if (f.stokFiltre === 'Eksik') l = eksikler;
+  if (f.kat !== 'Tümü' && f.stokFiltre === 'Tümü') l = l.filter(u => u.kategori === f.kat);
   const q = f.stokAra.toLocaleLowerCase('tr');
-  if (q) l = l.filter(m => (m.ad + ' ' + (m.tedarikci || '')).toLocaleLowerCase('tr').includes(q));
-  const deger_ = db.malzemeler.reduce((t, m) => t + Math.max(0, num(m.miktar)) * num(m.birimMaliyet), 0);
-  let h = `<div class="izgara"><div class="kpi"><small>Malzeme çeşidi</small><b>${db.malzemeler.length}</b></div><div class="kpi mavi"><small>Stok değeri</small><b class="k">${paraK(deger_)}</b></div></div>`;
-  h += `<div class="btnlar" style="margin-bottom:10px"><button class="btn ikinci" data-act="git" data-v="ihtiyac">🧮 İhtiyaç analizi</button><button class="btn ikinci" data-act="git" data-v="hareketler">📜 Hareketler</button></div>`;
-  h += `<input id="stokAra" class="ara" type="search" placeholder="🔍 Malzeme ara" value="${esc(f.stokAra)}" data-filt="stokAra">`;
-  h += `<div class="cipler">${['Tümü', 'Kritik'].map(d => `<button class="cip ${f.stokFiltre === d ? 'aktif' : ''}" data-act="filtre" data-k="stokFiltre" data-d="${d}">${d}<i>${d === 'Tümü' ? db.malzemeler.length : kritikler().length}</i></button>`).join('')}</div>`;
-  h += l.length ? `<div class="liste">${l.map(malzemeSatir).join('')}</div>` : '<div class="bos">Malzeme yok.<br>EPS köpük, kum, çimento, file, akrilik gibi malzemelerinizi ekleyin.</div>';
-  return { title: 'Stok / Malzeme', html: h, fab: ['+ Malzeme', () => malzemeFormu()] };
-};
-VIEWS.malzeme = id => {
-  const m = malzeme(id); if (!m) return null;
-  const hr = db.hareketler.filter(h => h.malzemeId === id).slice().reverse();
-  const kullanan = db.urunler.filter(u => (u.recete || []).some(r => r.malzemeId === id));
-  let h = `<div class="kart"><h3>${esc(m.ad)}</h3>
-    <div style="font-size:30px;font-weight:700;margin-bottom:8px" class="${num(m.miktar) < 0 ? 'kirmiziY' : ''}">${sayi(m.miktar)} <small style="font-size:16px">${esc(m.birim)}</small></div>
-    <div class="bilgi-satir"><span>Kritik seviye</span><span>${num(m.kritik) ? sayi(m.kritik) + ' ' + esc(m.birim) : '—'}</span></div>
-    <div class="bilgi-satir"><span>Birim maliyet</span><span>${para(m.birimMaliyet)}</span></div>
-    <div class="bilgi-satir"><span>Stok değeri</span><span>${para(Math.max(0, num(m.miktar)) * num(m.birimMaliyet))}</span></div>
-    <div class="bilgi-satir"><span>Tedarikçi</span><span>${esc(m.tedarikci || '—')}</span></div>
-    <div class="btnlar" style="margin-top:10px"><button class="btn yesil" data-act="stokHareket" data-id="${m.id}" data-tip="giris">+ Giriş</button><button class="btn kirmizi" data-act="stokHareket" data-id="${m.id}" data-tip="cikis">− Çıkış</button><button class="btn gri" data-act="stokSayim" data-id="${m.id}">🔢 Sayım</button></div></div>`;
-  if (kullanan.length) h += `<div class="kart"><h3>Kullanan ürünler</h3>${kullanan.map(u => `<div class="satir tik" data-act="git" data-v="urun" data-id="${u.id}"><div class="orta"><b>${esc(u.ad)}</b><small>1 ${esc(u.birim)} için ${sayi(u.recete.find(r => r.malzemeId === id).miktar, 4)} ${esc(m.birim)}</small></div></div>`).join('')}</div>`;
-  h += `<div class="kart"><h3>Hareket geçmişi <small>${hr.length}</small></h3>${hr.length ? hr.slice(0, 100).map(hareketSatir).join('') : '<div class="solukY">Hareket yok</div>'}</div>`;
-  h += `<button class="btn kirmizi tam" data-act="malzemeSil" data-id="${m.id}">🗑️ Malzemeyi sil</button>`;
-  return { title: m.ad, html: h, fab: ['✏️ Düzenle', () => malzemeFormu(m.id)] };
+  if (q) l = l.filter(u => (u.ad + ' ' + (u.kod || '') + ' ' + u.kategori).toLocaleLowerCase('tr').includes(q));
+  const deger_ = db.urunler.reduce((t, u) => t + Math.max(0, num(u.stok)) * num(u.maliyet), 0);
+  const satisDeger = db.urunler.reduce((t, u) => t + Math.max(0, num(u.stok)) * num(u.fiyat), 0);
+  let h = `<div class="izgara"><div class="kpi"><small>Ürün çeşidi</small><b>${db.urunler.length}</b></div><div class="kpi mavi"><small>Stok değeri (satış fiyatıyla)</small><b class="k">${paraK(satisDeger)}</b>${deger_ ? `<small>maliyetle ${paraK(deger_)}</small>` : ''}</div></div>`;
+  if (eksikler.length) h += `<div class="uyari kirmizi" data-act="git" data-v="ihtiyac">⚠ ${eksikler.length} ürünün stoğu açık siparişlere yetmiyor. <b>Üretim planı ›</b></div>`;
+  h += `<div class="btnlar" style="margin-bottom:10px"><button class="btn ikinci" data-act="git" data-v="ihtiyac">🛠️ Üretim planı</button><button class="btn ikinci" data-act="git" data-v="hareketler">📜 Hareketler</button></div>`;
+  h += `<input id="stokAra" class="ara" type="search" placeholder="🔍 Ürün ara" value="${esc(f.stokAra)}" data-filt="stokAra">`;
+  h += `<div class="cipler">${[['Tümü', db.urunler.length], ['Kritik', kritikler().length], ['Eksik', eksikler.length]].map(([d, n]) => `<button class="cip ${f.stokFiltre === d ? 'aktif' : ''}" data-act="filtre" data-k="stokFiltre" data-d="${d}">${d === 'Eksik' ? 'Siparişe yetmeyen' : d}<i>${n}</i></button>`).join('')}</div>`;
+  h += l.length ? `<div class="liste">${l.map(stokSatir).join('')}</div>` : `<div class="bos">${db.urunler.length ? 'Bu filtrede ürün yok.' : 'Henüz ürün yok.<br>Ürünleri Katalog bölümünden ekleyin; stokları burada görünür.'}</div>`;
+  return { title: 'Ürün stoğu', html: h, fab: ['+ Üretim girişi', () => ACT.stokGirisSec()] };
 };
 function hareketSatir(h) {
-  const m = malzeme(h.malzemeId);
-  const tip = h.tip === 'giris' ? ['+', 'yesilY', 'Giriş'] : h.tip === 'cikis' ? ['−', 'kirmiziY', 'Çıkış'] : [h.miktar >= 0 ? '+' : '', 'solukY', 'Sayım düzeltme'];
-  return `<div class="satir"><div class="orta"><b>${ui.view === 'hareketler' && m ? esc(m.ad) + ' · ' : ''}${tip[2]}</b><small>${tarih(h.tarih)} · ${esc(h.aciklama || '')}</small></div>
+  const u = urun(h.urunId);
+  const tip = h.tip === 'giris' ? ['+', 'yesilY', 'Giriş'] : h.tip === 'cikis' ? ['−', 'kirmiziY', 'Çıkış'] : [h.miktar >= 0 ? '+' : '−', 'solukY', 'Sayım düzeltme'];
+  const s = siparis(h.siparisId);
+  return `<div class="satir ${s ? 'tik' : ''}" ${s ? `data-act="git" data-v="siparis" data-id="${s.id}"` : ''}><div class="orta"><b>${ui.view === 'hareketler' && u ? esc(u.ad) + ' · ' : ''}${tip[2]}</b><small>${tarih(h.tarih)} · ${esc(h.aciklama || '')}</small></div>
     <div class="sag"><b class="${tip[1]}">${tip[0]}${sayi(Math.abs(h.miktar))}</b><small>kalan ${sayi(h.kalan)}</small></div></div>`;
 }
 VIEWS.hareketler = () => {
   const l = db.hareketler.slice().reverse().slice(0, 300);
   return { title: 'Stok hareketleri', html: l.length ? `<div class="liste">${l.map(hareketSatir).join('')}</div>` : '<div class="bos">Henüz stok hareketi yok.</div>' };
 };
-function malzemeFormu(id) {
-  const eski = id ? malzeme(id) : null;
-  const m = eski || { ad: '', birim: 'kg', miktar: 0, kritik: 0, birimMaliyet: 0, tedarikci: '' };
-  modal(eski ? 'Malzemeyi düzenle' : 'Yeni malzeme', `
-    <label class="alan">Malzeme adı<input id="f_ad" value="${esc(m.ad)}" placeholder="ör. EPS Köpük 20 dns"></label>
-    <div class="yan"><label class="alan">Birim<select id="f_birim">${sec(BIRIMLER, m.birim)}</select></label>
-    ${eski ? '' : `<label class="alan">Mevcut miktar<input id="f_miktar" inputmode="decimal" value="${giris(m.miktar)}"></label>`}</div>
-    <div class="yan"><label class="alan">Kritik seviye<input id="f_kritik" inputmode="decimal" value="${giris(m.kritik)}" placeholder="bunun altına inince uyar"></label>
-    <label class="alan">Birim maliyet (₺)<input id="f_maliyet" inputmode="decimal" value="${giris(m.birimMaliyet)}"></label></div>
-    <label class="alan">Tedarikçi<input id="f_ted" value="${esc(m.tedarikci)}" placeholder="isteğe bağlı"></label>
-    ${eski ? '<div class="solukY" style="font-size:13px">Miktarı değiştirmek için giriş / çıkış veya sayım kullanın.</div>' : ''}`,
-    [{ label: 'Vazgeç', cls: 'gri' }, {
-      label: 'Kaydet', fn: () => {
-        const ad = deger('f_ad'); if (!ad) { toast('Malzeme adı yazın'); return false; }
-        Object.assign(m, { ad, birim: deger('f_birim'), kritik: num(deger('f_kritik')), birimMaliyet: num(deger('f_maliyet')), tedarikci: deger('f_ted') });
-        if (!eski) { m.id = uid(); m.miktar = 0; db.malzemeler.push(m); const ilk = num(deger('f_miktar')); if (ilk) hareketEkle(m.id, 'giris', ilk, 'Açılış stoğu'); }
-        kaydet(); render(); toast('✔ Malzeme kaydedildi');
-      }
-    }]);
-}
-function stokHareketFormu(m, tip) {
+function stokHareketFormu(u, tip) {
   const g = tip === 'giris';
-  modal(`${m.ad} — ${g ? 'Stok girişi' : 'Stok çıkışı'}`, `
-    <div class="solukY" style="margin-bottom:10px">Mevcut: <b>${sayi(m.miktar)} ${esc(m.birim)}</b></div>
-    <label class="alan">Miktar (${esc(m.birim)})<input id="f_mik" inputmode="decimal" autofocus></label>
-    ${g ? `<label class="alan">Birim alış fiyatı (₺)<input id="f_bf" inputmode="decimal" value="${giris(m.birimMaliyet)}"></label>
-    <label class="kutu"><input type="checkbox" id="f_kasa" checked> Kasaya gider olarak yaz (Malzeme alımı)</label>
-    <label class="alan">Tedarikçi / açıklama<input id="f_ack" value="${esc(m.tedarikci || '')}"></label>` :
-      `<label class="alan">Açıklama<input id="f_ack" placeholder="ör. fire, numune, iş #12"></label>`}`,
+  modal(`${u.ad} — ${g ? 'Stok girişi' : 'Stok çıkışı'}`, `
+    <div class="solukY" style="margin-bottom:10px">Mevcut stok: <b>${sayi(u.stok)} ${esc(u.birim)}</b></div>
+    <label class="alan">Miktar (${esc(u.birim)})<input id="f_mik" inputmode="decimal"></label>
+    ${g ? `<label class="alan">Giriş nedeni<select id="f_neden">${sec(['Üretim', 'Satın alma', 'İade', 'Diğer'])}</select></label>` :
+      `<label class="alan">Çıkış nedeni<select id="f_neden">${sec(['Satış (siparişsiz)', 'Fire / kırık', 'Numune', 'Diğer'])}</select></label>`}
+    <label class="alan">Açıklama<input id="f_ack" placeholder="isteğe bağlı"></label>`,
     [{ label: 'Vazgeç', cls: 'gri' }, {
       label: g ? 'Giriş yap' : 'Çıkış yap', cls: g ? 'yesil' : 'kirmizi', fn: () => {
         const mik = num(deger('f_mik')); if (mik <= 0) { toast('Miktar girin'); return false; }
-        const ack = deger('f_ack');
-        if (g) {
-          const bf = num(deger('f_bf'));
-          if (bf > 0) { // ağırlıklı ortalama maliyet
-            const eskiM = Math.max(0, num(m.miktar));
-            m.birimMaliyet = r2((eskiM * num(m.birimMaliyet) + mik * bf) / (eskiM + mik));
-          }
-          hareketEkle(m.id, 'giris', mik, ack || 'Alım');
-          if (isaretli('f_kasa') && bf > 0) db.kasa.push({ id: uid(), tip: 'gider', tarih: bugun(), tutar: r2(mik * bf), kategori: 'Malzeme alımı', odemeTuru: 'Nakit', aciklama: `${m.ad} ${sayi(mik)} ${m.birim}${ack ? ' — ' + ack : ''}` });
-        } else {
-          if (mik > num(m.miktar)) toast('⚠ Stok eksiye düştü, sayım yapmanız önerilir');
-          hareketEkle(m.id, 'cikis', mik, ack || 'Kullanım');
-        }
-        kaydet(); render(); toast(`✔ ${m.ad}: ${sayi(m.miktar)} ${m.birim}`);
+        const ack = [deger('f_neden'), deger('f_ack')].filter(Boolean).join(' — ');
+        if (!g && mik > num(u.stok)) toast('⚠ Stok eksiye düştü, sayım yapmanız önerilir');
+        hareketEkle(u.id, tip, mik, ack);
+        kaydet(); render(); toast(`✔ ${u.ad}: ${sayi(u.stok)} ${u.birim}`);
       }
     }], { acilinca: p => setTimeout(() => p.querySelector('#f_mik').focus(), 200) });
 }
+function uretimListesi() {
+  return db.urunler.map(u => ({ u, ayr: ayrilan(u.id), eks: ayrilan(u.id) - num(u.stok) })).filter(x => x.ayr > 0);
+}
 VIEWS.ihtiyac = () => {
-  const sipler = db.siparisler.filter(s => ['Onaylandı', 'Üretimde'].includes(s.durum) && !s.stokDusuldu);
-  const top = {};
-  sipler.forEach(s => { const i = sipIhtiyac(s); Object.keys(i).forEach(k => top[k] = (top[k] || 0) + i[k]); });
-  const ids = Object.keys(top);
-  let h = `<div class="uyari" style="background:var(--acik);border-color:#FED7AA">Onaylanmış ve üretimdeki <b>${sipler.length}</b> siparişin (stoktan henüz düşülmemiş) reçeteye göre toplam malzeme ihtiyacı.</div>`;
-  if (!ids.length) return { title: 'İhtiyaç analizi', html: h + '<div class="bos">İhtiyaç yok. (Ürünlere reçete girilmediyse hesaplanamaz.)</div>' };
-  const eksikler = [];
-  h += `<div class="kart"><table class="tablo"><tr><th>Malzeme</th><th class="s">Gerekli</th><th class="s">Stok</th><th class="s">Eksik</th></tr>${ids.map(id => {
-    const m = malzeme(id); if (!m) return '';
-    const eks = top[id] - num(m.miktar);
-    if (eks > 0) eksikler.push({ m, eks });
-    return `<tr><td>${esc(m.ad)}</td><td class="s">${sayi(top[id])}</td><td class="s">${sayi(m.miktar)}</td><td class="s ${eks > 0 ? 'kirmiziY' : 'yesilY'}"><b>${eks > 0 ? sayi(eks) + ' ' + esc(m.birim) : '✔'}</b></td></tr>`;
-  }).join('')}</table></div>`;
-  if (eksikler.length) {
-    const tutar = eksikler.reduce((t, e) => t + e.eks * num(e.m.birimMaliyet), 0);
-    h += `<div class="kart"><h3>Alınacaklar listesi <small>≈ ${paraK(tutar)}</small></h3>${eksikler.map(e => `<div class="bilgi-satir"><span>${esc(e.m.ad)}${e.m.tedarikci ? ' <small>(' + esc(e.m.tedarikci) + ')</small>' : ''}</span><b>${sayi(e.eks)} ${esc(e.m.birim)}</b></div>`).join('')}
-    <button class="btn tam" style="margin-top:10px" data-act="alinacakPaylas">📤 Listeyi paylaş (WhatsApp)</button></div>`;
-  } else h += '<div class="uyari" style="background:#DCFCE7;border-color:#86EFAC;color:#14532D">✔ Stok tüm açık siparişlere yetiyor.</div>';
-  return { title: 'İhtiyaç analizi', html: h };
+  const sipler = db.siparisler.filter(s => ACIK_DURUM.includes(s.durum) && !s.stokDusuldu);
+  const l = uretimListesi();
+  let h = `<div class="uyari" style="background:var(--acik);border-color:#FED7AA">Onaylanmış, üretimde ve hazır bekleyen <b>${sipler.length}</b> siparişte istenen ürünler ile stoktaki miktarların karşılaştırması.</div>`;
+  if (!l.length) return { title: 'Üretim planı', html: h + '<div class="bos">Açık siparişlerde katalog ürünü yok.</div>' };
+  const eksik = l.filter(x => x.eks > 0);
+  h += `<div class="kart"><table class="tablo"><tr><th>Ürün</th><th class="s">Siparişte</th><th class="s">Stok</th><th class="s">Üretilecek</th></tr>${l.map(({ u, ayr, eks }) =>
+    `<tr data-act="git" data-v="urun" data-id="${u.id}"><td>${esc(u.ad)}</td><td class="s">${sayi(ayr)}</td><td class="s">${sayi(u.stok)}</td><td class="s ${eks > 0 ? 'kirmiziY' : 'yesilY'}"><b>${eks > 0 ? sayi(eks) + ' ' + esc(u.birim) : '✔'}</b></td></tr>`).join('')}</table></div>`;
+  if (eksik.length) h += `<div class="kart"><h3>Üretilecekler listesi</h3>${eksik.map(x => `<div class="bilgi-satir"><span>${esc(x.u.ad)}</span><b>${sayi(x.eks)} ${esc(x.u.birim)}</b></div>`).join('')}
+    <button class="btn tam" style="margin-top:10px" data-act="uretimPaylas">📤 Listeyi paylaş (WhatsApp)</button></div>`;
+  else h += '<div class="uyari" style="background:#DCFCE7;border-color:#86EFAC;color:#14532D">✔ Stok tüm açık siparişlere yetiyor.</div>';
+  return { title: 'Üretim planı', html: h };
 };
 
 /* ---------- KASA / BÜTÇE ---------- */
@@ -930,7 +922,7 @@ VIEWS.raporlar = () => {
     <div class="kpi kirmizi"><small>Gider</small><b class="k">${paraK(gider)}</b></div>
     <div class="kpi ${gelir - gider >= 0 ? 'yesil' : 'kirmizi'}"><small>Nakit net</small><b class="k">${paraK(gelir - gider)}</b></div>
     <div class="kpi mor"><small>Siparişe dönüşme</small><b class="k">%${sayi(donusum, 0)}</b></div></div>`;
-  if (maliyet > 0) h += `<div class="kart"><h3>Tahmini brüt kâr (reçeteye göre)</h3><div class="bilgi-satir"><span>Satış (KDV hariç)</span><span>${para(matrah)}</span></div><div class="bilgi-satir"><span>Malzeme + işçilik</span><span>${para(maliyet)}</span></div><div class="bilgi-satir"><b>Brüt kâr</b><b class="${matrah - maliyet >= 0 ? 'yesilY' : 'kirmiziY'}">${para(matrah - maliyet)} (%${matrah ? sayi((matrah - maliyet) / matrah * 100, 0) : 0})</b></div></div>`;
+  if (maliyet > 0) h += `<div class="kart"><h3>Tahmini brüt kâr (ürün maliyetine göre)</h3><div class="bilgi-satir"><span>Satış (KDV hariç)</span><span>${para(matrah)}</span></div><div class="bilgi-satir"><span>Ürün maliyeti</span><span>${para(maliyet)}</span></div><div class="bilgi-satir"><b>Brüt kâr</b><b class="${matrah - maliyet >= 0 ? 'yesilY' : 'kirmiziY'}">${para(matrah - maliyet)} (%${matrah ? sayi((matrah - maliyet) / matrah * 100, 0) : 0})</b></div></div>`;
   // son 6 ay grafik
   const aylar = []; for (let i = 5; i >= 0; i--) aylar.push(ayKaydir(b.slice(0, 7), -i));
   const veri = aylar.map(a => ayKasa(a)); const mx = Math.max(1, ...veri.map(v => Math.max(v.gelir, v.gider)));
@@ -951,7 +943,7 @@ function csvYap(t) {
   let rows;
   if (t === 'siparis') rows = [['No', 'Tarih', 'Müşteri', 'Durum', 'Teslim', 'Ürünler', 'Toplam', 'Ödenen', 'Kalan'], ...db.siparisler.map(s => { const h = sipHesap(s); return [s.no, tarih(s.tarih), (musteri(s.musteriId) || {}).ad, s.durum, tarih(s.teslimTarihi), sipOzet(s), h.top, h.odenen, h.kalan]; })];
   else if (t === 'kasa') rows = [['Tarih', 'Tür', 'Kategori', 'Tutar', 'Ödeme türü', 'Açıklama', 'Müşteri'], ...db.kasa.slice().sort((a, b) => a.tarih.localeCompare(b.tarih)).map(k => [tarih(k.tarih), k.tip, k.kategori, k.tutar, k.odemeTuru, k.aciklama, (musteri(k.musteriId) || {}).ad])];
-  else if (t === 'stok') rows = [['Malzeme', 'Miktar', 'Birim', 'Kritik', 'Birim maliyet', 'Değer', 'Tedarikçi'], ...db.malzemeler.map(m => [m.ad, num(m.miktar), m.birim, num(m.kritik), num(m.birimMaliyet), num(m.miktar) * num(m.birimMaliyet), m.tedarikci])];
+  else if (t === 'stok') rows = [['Kod', 'Ürün', 'Kategori', 'Stok', 'Birim', 'Siparişe ayrılan', 'Serbest', 'Kritik', 'Satış fiyatı', 'Maliyet'], ...db.urunler.map(u => [u.kod, u.ad, u.kategori, num(u.stok), u.birim, ayrilan(u.id), serbest(u), num(u.kritik), num(u.fiyat), num(u.maliyet)])];
   else rows = [['Müşteri', 'Telefon', 'Adres', 'Toplam iş', 'Ödenen', 'Bakiye'], ...db.musteriler.map(m => { const b = musteriBakiye(m.id); return [m.ad, m.tel, m.adres, b.borc, b.odeme, b.bakiye]; })];
   return '\ufeff' + rows.map(sat).join('\r\n');
 }
@@ -972,7 +964,7 @@ VIEWS.ayarlar = () => {
     <div class="solukY" style="margin-bottom:10px">Son yedek: <b>${a.sonYedek ? tarih(a.sonYedek) : 'hiç alınmadı'}</b>. Yedeği Google Drive'a, WhatsApp'a kendinize ya da telefona kaydedin. Telefon değişirse yedekten geri yüklersiniz.</div>
     <div class="btnlar"><button class="btn yesil" data-act="yedekAl">💾 Yedek al</button><button class="btn ikinci" data-act="yedekYukle">📂 Yedekten yükle</button></div></div>`;
   h += `<div class="kart"><h3>Veri</h3>
-    <div class="bilgi-satir"><span>Sipariş / Ürün / Malzeme</span><span>${db.siparisler.length} / ${db.urunler.length} / ${db.malzemeler.length}</span></div>
+    <div class="bilgi-satir"><span>Sipariş / Ürün</span><span>${db.siparisler.length} / ${db.urunler.length}</span></div>
     <div class="bilgi-satir"><span>Müşteri / Kasa kaydı</span><span>${db.musteriler.length} / ${db.kasa.length}</span></div>
     <div class="bilgi-satir"><span>Kullanılan alan</span><span>${sayi(boyut)} MB</span></div>
     <div class="btnlar" style="margin-top:10px"><button class="btn gri" data-act="ornekYukle">Örnek veri yükle</button><button class="btn kirmizi" data-act="hepsiniSil">Tümünü sil</button></div></div>`;
@@ -994,9 +986,9 @@ function yedekYukle() {
     let o;
     try { o = JSON.parse(metin); } catch (e) { ilerleme(); return uyariKutusu('Bu dosya geçerli bir yedek değil (okunamadı).'); }
     const y = o && o.db ? o.db : o;
-    if (!y || !Array.isArray(y.siparisler) || !Array.isArray(y.malzemeler)) { ilerleme(); return uyariKutusu('Bu dosya Emre Söve yedeği değil.'); }
+    if (!y || !Array.isArray(y.siparisler) || !Array.isArray(y.urunler)) { ilerleme(); return uyariKutusu('Bu dosya Emre Söve yedeği değil.'); }
     ilerleme();
-    onay(`Yedek tarihi: ${o.tarih ? new Date(o.tarih).toLocaleString('tr-TR') : '?'}\n${y.siparisler.length} sipariş, ${(y.urunler || []).length} ürün, ${y.malzemeler.length} malzeme, ${(y.musteriler || []).length} müşteri, ${(y.kasa || []).length} kasa kaydı.\n\nŞu anki tüm veriler bu yedekle DEĞİŞTİRİLECEK. Devam edilsin mi?`, async () => {
+    onay(`Yedek tarihi: ${o.tarih ? new Date(o.tarih).toLocaleString('tr-TR') : '?'}\n${y.siparisler.length} sipariş, ${(y.urunler || []).length} ürün, ${(y.musteriler || []).length} müşteri, ${(y.kasa || []).length} kasa kaydı.\n\nŞu anki tüm veriler bu yedekle DEĞİŞTİRİLECEK. Devam edilsin mi?`, async () => {
       const bolumler = ['ayar', 'urunler', 'malzemeler', 'hareketler', 'musteriler', 'siparisler', 'kasa', 'butce', 'sayac'];
       const yeni = bosDb();
       for (let i = 0; i < bolumler.length; i++) {
@@ -1005,6 +997,7 @@ function yedekYukle() {
         await bekle(60);
       }
       yeni.ayar = Object.assign(bosDb().ayar, yeni.ayar, { kurulum: true });
+      goc(yeni);
       db = yeni; kaydet(); ilerleme(); ui.stack = []; ui.view = 'panel'; render(); toast('✔ Yedek geri yüklendi');
     }, 'Geri yükle', '');
   });
@@ -1013,48 +1006,46 @@ function yedekYukle() {
 /* ---------- ÖRNEK VERİ ---------- */
 function ornekVeri() {
   const d = bosDb(); d.ayar = Object.assign(d.ayar, db.ayar, { kurulum: true });
-  const M = (ad, birim, miktar, kritik, bm, ted) => { const m = { id: uid(), ad, birim, miktar, kritik, birimMaliyet: bm, tedarikci: ted }; d.malzemeler.push(m); d.hareketler.push({ id: uid(), malzemeId: m.id, tarih: gunEkle(bugun(), -20), tip: 'giris', miktar, aciklama: 'Açılış stoğu', kalan: miktar }); return m.id; };
-  const kopuk = M('EPS Köpük (20 dns)', 'm³', 14, 5, 2400, 'Yalıtım Deposu');
-  const kum = M('Kuvars Kum (0-0,5 mm)', 'kg', 1800, 500, 3.2, 'Kum Ocağı');
-  const cim = M('Beyaz Çimento', 'kg', 650, 250, 7.5, 'Yapı Market');
-  const akr = M('Akrilik Polimer', 'lt', 40, 15, 95, 'Kimya A.Ş.');
-  const file = M('Sıva Filesi (160 gr)', 'm²', 120, 50, 18, 'Yapı Market');
-  const yap = M('Söve Yapıştırıcısı', 'torba', 6, 10, 210, 'Yapı Market');
-  M('Dış Cephe Boyası', 'lt', 25, 10, 140, 'Boya Bayi');
-  M('Streç Film', 'rulo', 3, 2, 260, '');
-  const U = (ad, kod, kategori, birim, fiyat, olcu, recete, iscilik) => { const u = { id: uid(), ad, kod, kategori, birim, fiyat, olcu, aciklama: '', iscilik, foto: '', recete: recete.map(([malzemeId, miktar]) => ({ malzemeId, miktar })) }; d.urunler.push(u); return u; };
-  const ps15 = U('Pencere Sövesi 15 cm', 'PS-15', 'Pencere Sövesi', 'mt', 260, '15×4 cm düz', [[kopuk, 0.006], [kum, 1.1], [cim, 0.4], [akr, 0.08], [file, 0.3]], 25);
-  const ps20 = U('Pencere Sövesi 20 cm (profilli)', 'PS-20', 'Pencere Sövesi', 'mt', 340, '20×5 cm profilli', [[kopuk, 0.01], [kum, 1.5], [cim, 0.55], [akr, 0.1], [file, 0.4]], 30);
-  const ks = U('Kapı Sövesi 25 cm', 'KS-25', 'Kapı Sövesi', 'mt', 420, '25×6 cm', [[kopuk, 0.015], [kum, 1.9], [cim, 0.7], [akr, 0.13], [file, 0.5]], 35);
-  const den = U('Denizlik 30 cm', 'DN-30', 'Denizlik', 'mt', 380, '30×6 cm eğimli', [[kopuk, 0.018], [kum, 2.1], [cim, 0.75], [akr, 0.14], [file, 0.55]], 30);
-  const ks2 = U('Kat Silmesi 30 cm', 'KT-30', 'Kat Silmesi', 'mt', 450, '30×12 cm profilli', [[kopuk, 0.036], [kum, 2.6], [cim, 0.9], [akr, 0.17], [file, 0.7]], 40);
-  U('Saçak Silmesi 40 cm', 'SÇ-40', 'Saçak Silmesi', 'mt', 650, '40×25 cm', [[kopuk, 0.1], [kum, 3.5], [cim, 1.2], [akr, 0.22], [file, 1]], 60);
-  const kose = U('Köşe Taşı', 'KÖ-01', 'Köşe Taşı', 'adet', 140, '30×20×4 cm', [[kopuk, 0.0024], [kum, 0.7], [cim, 0.25], [akr, 0.05], [file, 0.15]], 15);
-  U('Kilit Taşı', 'KL-01', 'Kilit Taşı', 'adet', 220, '25×18 cm', [[kopuk, 0.003], [kum, 0.8], [cim, 0.3], [akr, 0.06]], 25);
-  U('Kolon Başlığı', 'KB-01', 'Kolon / Sütun', 'adet', 900, '40×40 cm', [[kopuk, 0.05], [kum, 4], [cim, 1.4], [akr, 0.3], [file, 1.2]], 120);
+  const U = (ad, kod, kategori, birim, fiyat, maliyet, olcu, stok, kritik) => {
+    const u = { id: uid(), ad, kod, kategori, birim, fiyat, maliyet, olcu, aciklama: '', foto: '', stok, kritik };
+    d.urunler.push(u);
+    if (stok) d.hareketler.push({ id: uid(), urunId: u.id, tarih: gunEkle(bugun(), -45), tip: 'giris', miktar: stok, aciklama: 'Açılış stoğu', kalan: stok });
+    return u;
+  };
+  const ps15 = U('Pencere Sövesi 15 cm', 'PS-15', 'Pencere Sövesi', 'mt', 260, 85, '15×4 cm düz', 220, 60);
+  const ps20 = U('Pencere Sövesi 20 cm (profilli)', 'PS-20', 'Pencere Sövesi', 'mt', 340, 115, '20×5 cm profilli', 90, 50);
+  const ks = U('Kapı Sövesi 25 cm', 'KS-25', 'Kapı Sövesi', 'mt', 420, 150, '25×6 cm', 40, 20);
+  const den = U('Denizlik 30 cm', 'DN-30', 'Denizlik', 'mt', 380, 140, '30×6 cm eğimli', 75, 30);
+  const ks2 = U('Kat Silmesi 30 cm', 'KT-30', 'Kat Silmesi', 'mt', 450, 170, '30×12 cm profilli', 50, 40);
+  U('Saçak Silmesi 40 cm', 'SÇ-40', 'Saçak Silmesi', 'mt', 650, 260, '40×25 cm', 30, 15);
+  const kose = U('Köşe Taşı', 'KÖ-01', 'Köşe Taşı', 'adet', 140, 45, '30×20×4 cm', 15, 40);
+  U('Kilit Taşı', 'KL-01', 'Kilit Taşı', 'adet', 220, 70, '25×18 cm', 24, 10);
+  U('Kolon Başlığı', 'KB-01', 'Kolon / Sütun', 'adet', 900, 350, '40×40 cm', 6, 4);
   const C = (ad, tel, adres) => { const m = { id: uid(), ad, tel, adres, not: '' }; d.musteriler.push(m); return m.id; };
   const c1 = C('Yıldız İnşaat — Ahmet Yıldız', '0532 111 22 33', 'Çamlık Mah. Gül Sok. No:5');
   const c2 = C('Mehmet Kaya', '0544 222 33 44', 'Yeni Mah. 12. Sokak No:8');
   const c3 = C('Demir Yapı', '0505 333 44 55', 'Sanayi Cad. No:40 şantiye');
-  const S = (no, mus, durum, gunOnce, teslimGun, kalemler, odemeler, stokDusuldu) => {
-    const s = { id: uid(), no, musteriId: mus, durum, tarih: gunEkle(bugun(), -gunOnce), teslimTarihi: gunEkle(bugun(), teslimGun), adres: '', iskonto: 0, kdvEkle: false, kdvOran: 20, not: '', stokDusuldu: !!stokDusuldu,
+  const S = (no, mus, durum, gunOnce, teslimGun, kalemler, odemeler) => {
+    const s = { id: uid(), no, musteriId: mus, durum, tarih: gunEkle(bugun(), -gunOnce), teslimTarihi: gunEkle(bugun(), teslimGun), adres: '', iskonto: 0, kdvEkle: false, kdvOran: 20, not: '', stokDusuldu: false,
       kalemler: kalemler.map(([u, mik, not]) => ({ urunId: u.id, ad: u.ad, birim: u.birim, miktar: mik, fiyat: u.fiyat, not: not || '' })) };
-    if (durum === 'Teslim edildi') s.teslimEdildi = s.teslimTarihi;
+    if (durum === 'Teslim edildi') {
+      s.teslimEdildi = s.teslimTarihi; s.stokDusuldu = true;
+      s.kalemler.forEach(k => { const u = d.urunler.find(x => x.id === k.urunId); d.hareketler.push({ id: uid(), urunId: u.id, tarih: s.teslimTarihi, tip: 'cikis', miktar: k.miktar, aciklama: `Sipariş #${no} teslimatı`, kalan: u.stok - k.miktar, siparisId: s.id }); u.stok -= k.miktar; });
+    }
     d.siparisler.push(s);
     odemeler.forEach(([t, g]) => d.kasa.push({ id: uid(), tip: 'gelir', tarih: gunEkle(bugun(), -g), tutar: t, kategori: 'Sipariş tahsilatı', odemeTuru: 'Nakit', aciklama: 'Sipariş #' + no, siparisId: s.id, musteriId: mus }));
     return s;
   };
-  S(1, c1, 'Teslim edildi', 40, -25, [[ps15, 64], [den, 32]], [[10000, 40], [18800, 24]], true);
-  S(2, c2, 'Üretimde', 8, 4, [[ps20, 36, 'Krem renk'], [kose, 24]], [[5000, 8]], false);
-  S(3, c3, 'Onaylandı', 3, 12, [[ks2, 85], [ks, 12]], [[15000, 3]], false);
-  S(4, c2, 'Hazır', 15, -1, [[den, 18]], [], true);
-  S(5, c1, 'Teklif', 1, 20, [[ps20, 120], [ks2, 60]], [], false);
+  S(1, c1, 'Teslim edildi', 40, -25, [[ps15, 64], [den, 32]], [[10000, 40], [18800, 24]]);
+  S(2, c2, 'Üretimde', 8, 4, [[ps20, 36, 'Krem renk'], [kose, 24]], [[5000, 8]]);
+  S(3, c3, 'Onaylandı', 3, 12, [[ks2, 85], [ks, 12]], [[15000, 3]]);
+  S(4, c2, 'Hazır', 15, -1, [[den, 18]], []);
+  S(5, c1, 'Teklif', 1, 20, [[ps20, 120], [ks2, 60]], []);
   d.sayac.siparis = 5;
   const G = (gun, tutar, kategori, aciklama) => d.kasa.push({ id: uid(), tip: 'gider', tarih: gunEkle(bugun(), -gun), tutar, kategori, odemeTuru: 'Nakit', aciklama });
   G(2, 9600, 'Malzeme alımı', 'EPS köpük 4 m³'); G(5, 2400, 'Yakıt / Nakliye', 'Teslimat mazot'); G(10, 25000, 'İşçilik / Maaş', 'Usta haftalık'); G(12, 8000, 'Kira', 'Atölye kirası');
   G(14, 3150, 'Elektrik / Su / Doğalgaz', 'Elektrik faturası'); G(35, 8000, 'Kira', 'Atölye kirası'); G(33, 22000, 'İşçilik / Maaş', 'Usta haftalık'); G(38, 6400, 'Malzeme alımı', 'Kum + çimento');
   d.butce = { 'Malzeme alımı': 30000, 'Yakıt / Nakliye': 5000, 'Kira': 8000, 'İşçilik / Maaş': 60000 };
-  void yap;
   return d;
 }
 
@@ -1064,13 +1055,13 @@ function menuAc() {
     <a data-act="menuGit" data-v="musteriler"><span>👥</span>Müşteriler & cari</a>
     <a data-act="menuGit" data-v="takvim"><span>🚚</span>Teslimat takvimi</a>
     <a data-act="menuGit" data-v="raporlar"><span>📈</span>Raporlar & Excel</a>
-    <a data-act="menuGit" data-v="ihtiyac"><span>🧮</span>Malzeme ihtiyaç analizi</a>
+    <a data-act="menuGit" data-v="ihtiyac"><span>🛠️</span>Üretim planı (eksik ürünler)</a>
     <a data-act="menuGit" data-v="hareketler"><span>📜</span>Stok hareketleri</a>
     <a data-act="menuGit" data-v="ayarlar"><span>⚙️</span>Ayarlar & yedekleme</a></div>`);
 }
 function hosgeldin() {
   modal('Emre Söve\'ye hoş geldiniz', `<div style="text-align:center;font-size:48px">🏛️</div>
-    <p>Siparişlerinizi, ürün kataloğunuzu, köpük-kum-çimento stoğunuzu, kasanızı ve müşteri borçlarını tek yerden takip edin.</p>
+    <p>Siparişlerinizi, ürün kataloğunuzu ve ürün stoklarınızı, kasanızı ve müşteri borçlarını tek yerden takip edin.</p>
     <label class="alan">Firma adı<input id="h_firma" value="${esc(db.ayar.firma)}"></label>
     <p class="solukY" style="font-size:13px">Önce örnek verilerle deneyip sonra Ayarlar'dan silebilirsiniz.</p>`,
     [{ label: 'Boş başla', cls: 'gri', fn: () => { db.ayar.firma = deger('h_firma') || 'Emre Söve'; db.ayar.kurulum = true; kaydet(); render(); } },
@@ -1093,31 +1084,28 @@ const ACT = {
   odemeAl: d => odemeFormu(siparis(d.id)),
   musOdeme: d => odemeFormu(null, d.id),
   stokDus: d => stokDusSor(siparis(d.id)),
-  stokGeriAl: d => onay('Bu siparişten düşülen malzemeler stoğa geri eklensin mi?', () => stokGeriAl(siparis(d.id)), 'Geri al', ''),
+  stokGeriAl: d => onay('Bu siparişten düşülen ürünler stoğa geri eklensin mi?', () => stokGeriAl(siparis(d.id)), 'Geri al', ''),
   sipYazdir: d => { const s = siparis(d.id); yazdir(sipHtml(s), `${s.durum === 'Teklif' ? 'Teklif' : 'Siparis'}-${s.no}`); },
   sipPaylas: d => paylas('Sipariş', sipMetin(siparis(d.id))),
   sipWhatsapp: d => { const s = siparis(d.id); whatsapp((musteri(s.musteriId) || {}).tel, sipMetin(s)); },
   sipKopya: d => { const s = siparis(d.id); const k = JSON.parse(JSON.stringify(s)); delete k.id; delete k.no; k.durum = 'Teklif'; k.tarih = bugun(); k.stokDusuldu = false; delete k.teslimEdildi; siparisFormu(null, k); },
-  sipSil: d => { const s = siparis(d.id); onay(`#${s.no} siparişi ve bağlı ödeme kayıtları silinsin mi?${s.stokDusuldu ? '\n(Düşülen malzemeler stoğa geri eklenecek.)' : ''}`, () => { if (s.stokDusuldu) stokGeriAl(s); db.kasa = db.kasa.filter(k => k.siparisId !== s.id); db.siparisler = db.siparisler.filter(x => x.id !== s.id); kaydet(); geri(); toast('Sipariş silindi'); }, 'Sil'); },
-  urunSil: d => { const u = urun(d.id); onay(`"${u.ad}" katalogdan silinsin mi? (Eski siparişler etkilenmez)`, () => { db.urunler = db.urunler.filter(x => x.id !== u.id); kaydet(); geri(); toast('Ürün silindi'); }, 'Sil'); },
+  sipSil: d => { const s = siparis(d.id); onay(`#${s.no} siparişi ve bağlı ödeme kayıtları silinsin mi?${s.stokDusuldu ? '\n(Düşülen ürünler stoğa geri eklenecek.)' : ''}`, () => { if (s.stokDusuldu) stokGeriAl(s); db.kasa = db.kasa.filter(k => k.siparisId !== s.id); db.siparisler = db.siparisler.filter(x => x.id !== s.id); kaydet(); geri(); toast('Sipariş silindi'); }, 'Sil'); },
+  urunSil: d => { const u = urun(d.id); const acik = db.siparisler.filter(s => ACIK_DURUM.includes(s.durum) && s.kalemler.some(k => k.urunId === u.id)).length; onay(`"${u.ad}" katalogdan ve stoktan silinsin mi?${acik ? `\n⚠ ${acik} açık siparişte bu ürün var; o siparişlerde stok takibi yapılmaz.` : ''}\n(Eski siparişlerdeki yazılar silinmez.)`, () => { db.urunler = db.urunler.filter(x => x.id !== u.id); db.hareketler = db.hareketler.filter(h => h.urunId !== u.id); kaydet(); geri(); toast('Ürün silindi'); }, 'Sil'); },
   urunPaylas: d => { const u = urun(d.id); paylas(u.ad, `${db.ayar.firma}\n${u.ad}${u.olcu ? ' (' + u.olcu + ')' : ''}\nFiyat: ${para(u.fiyat)} / ${u.birim}${u.aciklama ? '\n' + u.aciklama : ''}${db.ayar.tel ? '\nTel: ' + db.ayar.tel : ''}`); },
-  stokHareket: d => stokHareketFormu(malzeme(d.id), d.tip),
+  stokHareket: d => stokHareketFormu(urun(d.id), d.tip),
   stokGirisSec: () => {
-    if (!db.malzemeler.length) { toast('Önce malzeme ekleyin'); sekme('stok'); return; }
-    modal('Hangi malzeme geldi?', `<div class="liste" style="box-shadow:none;padding:0">${db.malzemeler.map(m => `<div class="satir tik" data-act="stokGirisMal" data-id="${m.id}"><div class="orta"><b>${esc(m.ad)}</b><small>Stok: ${sayi(m.miktar)} ${esc(m.birim)}</small></div><div class="sag">›</div></div>`).join('')}</div>`);
+    if (!db.urunler.length) { toast('Önce katalogdan ürün ekleyin'); sekme('katalog'); return; }
+    modal('Hangi ürün üretildi / geldi?', `<div class="liste" style="box-shadow:none;padding:0">${db.urunler.map(u => `<div class="satir tik" data-act="stokGirisUrun" data-id="${u.id}"><div class="orta"><b>${esc(u.ad)}</b><small>Stok: ${sayi(u.stok)} ${esc(u.birim)}${ayrilan(u.id) ? ' · siparişe ayrılan ' + sayi(ayrilan(u.id)) : ''}</small></div><div class="sag">›</div></div>`).join('')}</div>`);
   },
-  stokGirisMal: d => { modalKapat(); stokHareketFormu(malzeme(d.id), 'giris'); },
+  stokGirisUrun: d => { modalKapat(); stokHareketFormu(urun(d.id), 'giris'); },
   stokSayim: d => {
-    const m = malzeme(d.id);
-    modal('Sayım — ' + m.ad, `<div class="solukY" style="margin-bottom:10px">Kayıtlı miktar: <b>${sayi(m.miktar)} ${esc(m.birim)}</b>. Depoda saydığınız gerçek miktarı yazın.</div><label class="alan">Sayılan miktar (${esc(m.birim)})<input id="f_say" inputmode="decimal"></label>`,
-      [{ label: 'Vazgeç', cls: 'gri' }, { label: 'Kaydet', fn: () => { const v = deger('f_say'); if (v === '') { toast('Miktar girin'); return false; } const fark = r2(num(v) - num(m.miktar)); if (fark) hareketEkle(m.id, 'sayim', fark, 'Sayım düzeltmesi'); kaydet(); render(); toast(fark ? `Fark: ${fark > 0 ? '+' : ''}${sayi(fark)} ${m.birim}` : 'Fark yok'); } }]);
+    const u = urun(d.id);
+    modal('Sayım — ' + u.ad, `<div class="solukY" style="margin-bottom:10px">Kayıtlı stok: <b>${sayi(u.stok)} ${esc(u.birim)}</b>. Depoda saydığınız gerçek miktarı yazın.</div><label class="alan">Sayılan miktar (${esc(u.birim)})<input id="f_say" inputmode="decimal"></label>`,
+      [{ label: 'Vazgeç', cls: 'gri' }, { label: 'Kaydet', fn: () => { const v = deger('f_say'); if (v === '') { toast('Miktar girin'); return false; } const fark = r2(num(v) - num(u.stok)); if (fark) hareketEkle(u.id, 'sayim', fark, 'Sayım düzeltmesi'); kaydet(); render(); toast(fark ? `Fark: ${fark > 0 ? '+' : ''}${sayi(fark)} ${u.birim}` : 'Fark yok'); } }]);
   },
-  malzemeSil: d => { const m = malzeme(d.id); const kul = db.urunler.filter(u => (u.recete || []).some(r => r.malzemeId === m.id)); onay(`"${m.ad}" silinsin mi?${kul.length ? `\n${kul.length} ürünün reçetesinden de çıkarılacak.` : ''}`, () => { kul.forEach(u => u.recete = u.recete.filter(r => r.malzemeId !== m.id)); db.malzemeler = db.malzemeler.filter(x => x.id !== m.id); db.hareketler = db.hareketler.filter(h => h.malzemeId !== m.id); kaydet(); geri(); toast('Silindi'); }, 'Sil'); },
-  alinacakPaylas: () => {
-    const sipler = db.siparisler.filter(s => ['Onaylandı', 'Üretimde'].includes(s.durum) && !s.stokDusuldu); const top = {};
-    sipler.forEach(s => { const i = sipIhtiyac(s); Object.keys(i).forEach(k => top[k] = (top[k] || 0) + i[k]); });
-    const sat = Object.keys(top).map(id => { const m = malzeme(id); const e = m ? top[id] - num(m.miktar) : 0; return e > 0 ? `• ${m.ad}: ${sayi(Math.ceil(e * 100) / 100)} ${m.birim}` : null; }).filter(Boolean);
-    paylas('Alınacaklar', `*${db.ayar.firma} — Alınacak malzemeler* (${tarih(bugun())})\n` + sat.join('\n'));
+  uretimPaylas: () => {
+    const sat = uretimListesi().filter(x => x.eks > 0).map(x => `• ${x.u.ad}: ${sayi(x.eks)} ${x.u.birim}`);
+    paylas('Üretilecekler', `*${db.ayar.firma} — Üretilecek ürünler* (${tarih(bugun())})\n` + sat.join('\n'));
   },
   ayKaydir: d => { ui.ay = ayKaydir(ui.ay, +d.n); render(); },
   kasaYeni: d => kasaFormu(null, d.tip),
