@@ -12,4 +12,6 @@ IFS'e stok kaydı açmak için kullanılan tabloyu Excel (.xlsx) ya da CSV olara
 
 - **Wi-Fi galeri (yalnızca admin):** diğer cihazlar kurulumda bir kez dosya izni verir ve galerisini arka planda aynı Wi-Fi'ye açar; admin (başlığa uzun basıp şifreyle giriş) bu cihazların fotoğraf/videolarını görür ve indirir. Port 8766.
 
+- **Ölçüm Aracı (PipeData benzeri):** boru çap/et/ağırlık tablosu (B36.10M/B36.19M), dirsek-tee-redüksiyon açılımları (B16.9), flanş ölçüleri (B16.5), ofset/ağırlık/çevre/birim hesapları. Üst çubuktaki "Ölçüm" düğmesinde, herkese açık.
+
 APK: GitHub Actions → Releases → `stok-sayim-N` → **StokSayim.apk**

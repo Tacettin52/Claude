@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import com.tacettin.stoksayim.galeri.ConnectActivity
 import com.tacettin.stoksayim.galeri.Paylasim
+import com.tacettin.stoksayim.pipedata.OlcumActivity
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
@@ -139,9 +141,12 @@ fun SayimListesi(ac: (String) -> Unit) {
                     )
                 },
                 actions = {
+                    TextButton({ ctx.startActivity(Intent(ctx, OlcumActivity::class.java)) }) {
+                        Icon(Icons.Default.Straighten, null); Spacer(Modifier.width(6.dp)); Text("Ölçüm")
+                    }
                     if (Depo.admin) {
-                        TextButton({ galeriDialog = true }) {
-                            Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Galeri")
+                        IconButton({ galeriDialog = true }) {
+                            Icon(Icons.Default.PhotoLibrary, "Galeri")
                         }
                     }
                 },

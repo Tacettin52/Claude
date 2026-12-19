@@ -38,6 +38,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".pipedata.OlcumActivity" android:exported="false"
+            android:label="Ölçüm Aracı" />
         <activity android:name=".galeri.ConnectActivity" android:exported="false"
             android:label="Başka cihazın galerisi" android:theme="@style/GaleriTema" />
         <activity android:name=".galeri.GalleryActivity" android:exported="false"
